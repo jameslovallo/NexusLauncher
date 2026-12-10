@@ -67,6 +67,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
+import com.example.data.repository.GameRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +75,7 @@ fun ItemContextMenuSheet(
     item: GameItem,
     showNsfwPoster: Boolean = false,
     canDelete: Boolean = true,
+    isFavoritesFull: Boolean = false,
     onCustomize: () -> Unit,
     onMove: () -> Unit,
     onMoveToFolder: () -> Unit = {},
@@ -169,6 +171,11 @@ fun ItemContextMenuSheet(
                 ContextMenuItemRow(
                     icon = if (item.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     title = if (item.isFavorite) "Remove from favorites" else "Add to favorites",
+                    subtitle = if (!item.isFavorite && isFavoritesFull) {
+                        "Limit of ${GameRepository.MAX_FAVORITES} favorites reached"
+                    } else {
+                        null
+                    },
                     onClick = onToggleFavorite,
                     testTag = "context_menu_favorite"
                 )
@@ -370,6 +377,7 @@ private fun ContextMenuItemRow(
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     isDestructive: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -420,6 +428,13 @@ private fun ContextMenuItemRow(
                 fontWeight = FontWeight.SemiBold,
                 color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

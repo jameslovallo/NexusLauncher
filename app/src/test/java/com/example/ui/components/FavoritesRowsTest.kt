@@ -35,4 +35,19 @@ class FavoritesRowsTest {
         assertEquals(8, resolveFavoritesGridColumns(configuredColumns = 0, autoColumns = 12))
         assertEquals(6, resolveFavoritesGridColumns(configuredColumns = 6, autoColumns = 12))
     }
+
+    @Test
+    fun `gridview splits up to 12 favorites evenly across portrait and landscape column counts`() {
+        // Portrait phone (4 columns)
+        assertEquals(listOf(3, 3), balancedFavoriteRows(6, 4))
+        assertEquals(listOf(4, 4), balancedFavoriteRows(8, 4))
+        assertEquals(listOf(3, 3, 3), balancedFavoriteRows(9, 4))
+        assertEquals(listOf(4, 4, 4), balancedFavoriteRows(12, 4))
+
+        // Landscape phone / tablet (6..8 columns)
+        assertEquals(listOf(4, 4), balancedFavoriteRows(8, 6))
+        assertEquals(listOf(5, 5), balancedFavoriteRows(10, 8))
+        assertEquals(listOf(6, 6), balancedFavoriteRows(12, 8))
+        assertEquals(listOf(6, 6), balancedFavoriteRows(12, 6))
+    }
 }

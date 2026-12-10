@@ -3,6 +3,7 @@ package com.example.data.service
 import android.content.SharedPreferences
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
+import com.example.data.repository.GameRepository
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,7 +38,7 @@ internal object FavoritesSnapshotStore {
         }
         runCatching {
             val array = JSONArray()
-            items.forEach { array.put(it.toJson()) }
+            items.take(GameRepository.MAX_FAVORITES).forEach { array.put(it.toJson()) }
             prefs.edit().putString(KEY_SNAPSHOT, array.toString()).apply()
         }
     }
@@ -49,8 +50,9 @@ internal object FavoritesSnapshotStore {
     fun restore(prefs: SharedPreferences): List<GameItem> {
         val raw = prefs.getString(KEY_SNAPSHOT, null) ?: return emptyList()
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        val items = ArrayList<GameItem>(array.length())
+        val items = ArrayList<GameItem>(minOf(array.length(), GameRepository.MAX_FAVORITES))
         for (index in 0 until array.length()) {
+            if (items.size >= GameRepository.MAX_FAVORITES) break
             val json = array.optJSONObject(index) ?: continue
             json.toGameItem()?.let(items::add)
         }

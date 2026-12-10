@@ -51,6 +51,7 @@ class GameRepository(
         // Pinned shortcuts that the publisher removed or the user unpinned should not
         // linger as dead tiles.
         removeStalePinnedShortcuts()
+        trimExcessFavorites()
     }
 
     /**
@@ -321,8 +322,32 @@ class GameRepository(
         gameDao.updateArtwork(gameId, posterUrl, heroUrl, source)
     }
 
-    suspend fun toggleFavorite(gameId: String, currentStatus: Boolean) {
+    /**
+     * Toggles [gameId]'s favorite state. Adding a favorite fails and returns `false` when
+     * [MAX_FAVORITES] favorites are already saved.
+     */
+    suspend fun toggleFavorite(gameId: String, currentStatus: Boolean): Boolean {
+        if (!currentStatus) {
+            val currentFavorites = gameDao.getFavoriteAppsNow()
+            if (currentFavorites.none { it.id == gameId } && currentFavorites.size >= MAX_FAVORITES) {
+                return false
+            }
+        }
         gameDao.setFavorite(gameId, !currentStatus)
+        return true
+    }
+
+    /**
+     * Ensures no more than [maxFavorites] favorites exist in Room (for instance after upgrading
+     * from an earlier build). Extra favorites keep their library entries and return to the drawer.
+     */
+    suspend fun trimExcessFavorites(maxFavorites: Int = MAX_FAVORITES) {
+        val currentFavorites = gameDao.getFavoriteAppsNow()
+        if (currentFavorites.size > maxFavorites) {
+            currentFavorites.drop(maxFavorites).forEach { extra ->
+                gameDao.setFavorite(extra.id, false)
+            }
+        }
     }
 
     /** The next free position at the end of the favorites view. */
@@ -701,6 +726,8 @@ class GameRepository(
     private fun isSyncableItem(item: GameItem): Boolean = LibrarySyncCodec.isSyncable(item)
 
     companion object {
+        const val MAX_FAVORITES = 12
+
         fun create(context: Context): GameRepository {
             val db = AppDatabase.getDatabase(context)
             val installedAppsManager = InstalledAppsManager(context)

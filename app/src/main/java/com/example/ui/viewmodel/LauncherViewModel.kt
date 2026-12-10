@@ -324,6 +324,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _gamesRefreshFeedback = MutableStateFlow<String?>(null)
     val gamesRefreshFeedback: StateFlow<String?> = _gamesRefreshFeedback.asStateFlow()
 
+    private val _favoritesFeedback = MutableStateFlow<String?>(null)
+    val favoritesFeedback: StateFlow<String?> = _favoritesFeedback.asStateFlow()
+
+    fun clearFavoritesFeedback() {
+        _favoritesFeedback.value = null
+    }
+
     // All library items from Room
     val allItems: StateFlow<List<GameItem>> = repository.allGames
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -364,12 +371,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // favorites row blink out on Android TV. The Room emission still wins: it is written back
     // to the snapshot and replaces this starting value.
     val favoriteApps: StateFlow<List<GameItem>> = repository.favoriteApps
+        .map { it.take(GameRepository.MAX_FAVORITES) }
         .distinctUntilChanged()
         .onEach { FavoritesSnapshotStore.persist(prefs, it) }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
-            FavoritesSnapshotStore.restore(prefs)
+            FavoritesSnapshotStore.restore(prefs).take(GameRepository.MAX_FAVORITES)
         )
 
     // Full app list shown after swiping up: no favorites, no games, no folder members;
@@ -672,10 +680,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun toggleFavorite(item: GameItem) {
         viewModelScope.launch {
             val addingToFavorites = !item.isFavorite
-            repository.toggleFavorite(item.id, item.isFavorite)
-            if (addingToFavorites) {
+            val toggled = repository.toggleFavorite(item.id, item.isFavorite)
+            if (addingToFavorites && toggled) {
                 // New favorites go to the end of the favorites view.
                 repository.setFavoriteOrder(item.id, repository.nextFavoriteOrder())
+            } else if (addingToFavorites) {
+                _favoritesFeedback.value =
+                    "You can have up to ${GameRepository.MAX_FAVORITES} favorites"
             }
             closeContextMenu()
         }

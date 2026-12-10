@@ -91,6 +91,7 @@ import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
+import com.example.data.repository.GameRepository
 import com.example.data.service.TemperatureUnit
 import com.example.data.service.WeatherInfo
 import com.example.data.service.temperatureDisplay
@@ -127,6 +128,19 @@ private fun rowStartsFor(rowSizes: List<Int>): List<Int> {
         val start = next
         next += size
         start
+    }
+}
+
+private fun rowIndexByItemFor(
+    itemCount: Int,
+    rowSizes: List<Int>,
+    rowStarts: List<Int>
+): IntArray = IntArray(itemCount).also { rows ->
+    rowStarts.forEachIndexed { rowIndex, start ->
+        repeat(rowSizes[rowIndex]) { offset ->
+            val index = start + offset
+            if (index < rows.size) rows[index] = rowIndex
+        }
     }
 }
 
@@ -349,14 +363,7 @@ fun FavoritesHome(
                 }
                 val rowStarts = remember(rowSizes) { rowStartsFor(rowSizes) }
                 val rowIndexByItem = remember(rowSizes) {
-                    IntArray(favorites.size).also { rows ->
-                        rowStarts.forEachIndexed { rowIndex, start ->
-                            repeat(rowSizes[rowIndex]) { offset ->
-                                val index = start + offset
-                                if (index < rows.size) rows[index] = rowIndex
-                            }
-                        }
-                    }
+                    rowIndexByItemFor(favorites.size, rowSizes, rowStarts)
                 }
                 val widestRow = rowSizes.maxOrNull()?.coerceAtLeast(1) ?: 1
                 val visibleRows = rowSizes.size
@@ -518,9 +525,12 @@ fun FavoritesHome(
                             }
                         }
                     } else {
-                        // Icon tiles in as many columns as the screen width allows (or configured).
-                        // Tiles are sized to the full column pitch so every pixel of the grid,
-                        // including the visual spacing, belongs to a tile's clickable area.
+                        // Icon tiles use the same balanced, horizontally centered row strategy as
+                        // the TV card grid, capped at 12 favorites so portrait and landscape split
+                        // items evenly across all rows without lonely trailing items.
+                        val displayFavorites = remember(favorites) {
+                            favorites.take(GameRepository.MAX_FAVORITES)
+                        }
                         val tileWidth = 78.dp
                         val tileGap = spacing
                         val rowGap = 14.dp
@@ -532,67 +542,96 @@ fun FavoritesHome(
                                 ((maxWidth + tileGap) / defaultPitch).toInt()
                             )
                         )
+                        val rowSizes = remember(displayFavorites.size, columns) {
+                            balancedFavoriteRows(displayFavorites.size, columns)
+                        }
+                        val rowStarts = remember(rowSizes) { rowStartsFor(rowSizes) }
+                        val rowIndexByItem = remember(rowSizes) {
+                            rowIndexByItemFor(displayFavorites.size, rowSizes, rowStarts)
+                        }
+                        val widestRow = rowSizes.maxOrNull()?.coerceAtLeast(1) ?: 1
                         val itemPitch = if (configuredColumns > 0) {
                             maxWidth / columns
                         } else {
-                            defaultPitch
+                            minOf(defaultPitch, maxWidth / widestRow)
                         }
                         val cellHorizontalPadding = if (itemPitch < 68.dp) 2.dp else tileGap / 2
 
-                        FlowRow(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("favorites_icons_grid"),
-                            horizontalArrangement = Arrangement.spacedBy(
-                                0.dp,
-                                Alignment.CenterHorizontally
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
-                            maxItemsInEachRow = columns
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
-                            favorites.forEachIndexed { index, app ->
-                                val handleClick = remember(app, onLaunchFavorite) { { onLaunchFavorite(app) } }
-                                val handleLongClick = remember(app, onLongPressFavorite) { { onLongPressFavorite(app) } }
-                                val handleFocus = remember(app, onFocusFavorite) { { onFocusFavorite(app) } }
-                                val focusNavModifier = if (showFocusEffects && index < rowFocusRequesters.size) {
-                                    Modifier
-                                        .focusRequester(rowFocusRequesters[index])
-                                        .favoriteDpadNavigation(
-                                            index = index,
-                                            columns = columns,
-                                            itemCount = favorites.size,
-                                            requesters = rowFocusRequesters,
-                                            onNavigateDownToAppList = onNavigateDownToAppList
-                                        )
-                                } else {
-                                    Modifier
-                                }
-                                AppIconTile(
-                                    app = app,
-                                    isFocused = app.id == focusedItemId,
-                                    showFocusEffects = showFocusEffects,
-                                    testTag = "favorite_app_${app.id}",
-                                    onClick = handleClick,
-                                    onLongClick = handleLongClick,
-                                    onFocus = handleFocus,
-                                    contentPadding = PaddingValues(
-                                        horizontal = cellHorizontalPadding,
-                                        vertical = 6.dp + rowGap / 2
+                            rowSizes.forEachIndexed { rowIndex, rowSize ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        0.dp,
+                                        Alignment.CenterHorizontally
                                     ),
-                                    modifier = Modifier
-                                        .width(itemPitch)
-                                        .focusProperties { canFocus = focusEnabled }
-                                        .then(itemRequesterModifier(app.id))
-                                        .then(focusNavModifier)
-                                        .then(
-                                            if (index == 0) {
-                                                firstItemFocusRequester?.let { Modifier.focusRequester(it) }
-                                                    ?: Modifier
-                                            } else {
-                                                Modifier
-                                            }
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    val rowStart = rowStarts[rowIndex]
+                                    repeat(rowSize) { offset ->
+                                        val index = rowStart + offset
+                                        val app = displayFavorites[index]
+                                        val handleClick = remember(app, onLaunchFavorite) {
+                                            { onLaunchFavorite(app) }
+                                        }
+                                        val handleLongClick = remember(app, onLongPressFavorite) {
+                                            { onLongPressFavorite(app) }
+                                        }
+                                        val handleFocus = remember(app, onFocusFavorite) {
+                                            { onFocusFavorite(app) }
+                                        }
+                                        val focusNavModifier = if (
+                                            showFocusEffects && index < rowFocusRequesters.size
+                                        ) {
+                                            Modifier
+                                                .focusRequester(rowFocusRequesters[index])
+                                                .favoriteRowDpadNavigation(
+                                                    index = index,
+                                                    rowIndex = rowIndexByItem[index],
+                                                    lastVisibleRow = rowSizes.lastIndex,
+                                                    rowStarts = rowStarts,
+                                                    rowSizes = rowSizes,
+                                                    requesters = rowFocusRequesters,
+                                                    onNavigateDownToAppList = onNavigateDownToAppList
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                        AppIconTile(
+                                            app = app,
+                                            isFocused = app.id == focusedItemId,
+                                            showFocusEffects = showFocusEffects,
+                                            testTag = "favorite_app_${app.id}",
+                                            onClick = handleClick,
+                                            onLongClick = handleLongClick,
+                                            onFocus = handleFocus,
+                                            contentPadding = PaddingValues(
+                                                horizontal = cellHorizontalPadding,
+                                                vertical = 6.dp + rowGap / 2
+                                            ),
+                                            modifier = Modifier
+                                                .width(itemPitch)
+                                                .focusProperties { canFocus = focusEnabled }
+                                                .then(itemRequesterModifier(app.id))
+                                                .then(focusNavModifier)
+                                                .then(
+                                                    if (index == 0) {
+                                                        firstItemFocusRequester?.let {
+                                                            Modifier.focusRequester(it)
+                                                        } ?: Modifier
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
                                         )
-                                )
+                                    }
+                                }
                             }
                         }
                     }

@@ -172,6 +172,7 @@ import com.example.ui.components.isTelevisionMode
 import com.example.ui.components.resolveAppIconUrl
 import com.example.ui.components.shouldShowFocusEffects
 import com.example.ui.components.tvFocusBorder
+import com.example.data.repository.GameRepository
 import com.example.ui.viewmodel.AddModalSubView
 import com.example.ui.viewmodel.LauncherViewModel
 import com.example.ui.viewmodel.MainLibraryTab
@@ -291,6 +292,7 @@ fun DashboardScreen(
     val weatherAppChooser by viewModel.weatherAppChooser.collectAsStateWithLifecycle()
     val gamesRefreshing by viewModel.gamesRefreshing.collectAsStateWithLifecycle()
     val gamesRefreshFeedback by viewModel.gamesRefreshFeedback.collectAsStateWithLifecycle()
+    val favoritesFeedback by viewModel.favoritesFeedback.collectAsStateWithLifecycle()
 
     // Artwork backfills and the weather lookup are not needed to draw the library, so hold
     // them until a frame is on screen. Running them during startup stole IO from the first
@@ -305,6 +307,16 @@ fun DashboardScreen(
         val message = gamesRefreshFeedback ?: return@LaunchedEffect
         viewModel.clearGamesRefreshFeedback()
         gamesSnackbarHostState.showSnackbar(
+            message = message,
+            duration = SnackbarDuration.Short
+        )
+    }
+
+    val appsSnackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(favoritesFeedback) {
+        val message = favoritesFeedback ?: return@LaunchedEffect
+        viewModel.clearFavoritesFeedback()
+        appsSnackbarHostState.showSnackbar(
             message = message,
             duration = SnackbarDuration.Short
         )
@@ -1154,6 +1166,15 @@ fun DashboardScreen(
                                             }
                                         }
                                     }
+
+                                    SnackbarHost(
+                                        hostState = appsSnackbarHostState,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                            .testTag("apps_favorites_snackbar")
+                                    )
                                 }
                             }
                         }
@@ -1189,6 +1210,7 @@ fun DashboardScreen(
                     item = target,
                     showNsfwPoster = steamGridDbIncludeNsfw,
                     canDelete = canDeleteContextMenuItem,
+                    isFavoritesFull = favoriteApps.size >= GameRepository.MAX_FAVORITES,
                     onCustomize = { viewModel.openEditCustomizer(target) },
                     onMove = {
                         if (target.isGame) {
