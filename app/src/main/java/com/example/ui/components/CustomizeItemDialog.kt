@@ -267,10 +267,13 @@ fun CustomizeItemDialog(
     val isWideSheetScreen = isTv ||
         configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
         configuration.screenWidthDp >= 600
+    val showFocusEffects = shouldShowFocusEffects()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val closeFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(item.id) {
-        runCatching { closeFocusRequester.requestFocus() }
+    if (showFocusEffects) {
+        LaunchedEffect(item.id) {
+            runCatching { closeFocusRequester.requestFocus() }
+        }
     }
 
     ModalBottomSheet(
@@ -845,7 +848,8 @@ fun CustomizeItemDialog(
                                 tabs.forEach { tab ->
                                     val isSelected = selectedTab == tab
                                     val tabInteraction = remember { MutableInteractionSource() }
-                                    val tabFocused by tabInteraction.collectIsFocusedAsState()
+                                    val rawTabFocused by tabInteraction.collectIsFocusedAsState()
+                                    val tabFocused = showFocusEffects && rawTabFocused
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -983,8 +987,10 @@ private fun IconPackOptionCard(
         isLoading = false
     }
 
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1049,8 +1055,10 @@ private fun PosterOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     val context = LocalContext.current
     val density = LocalDensity.current
     BoxWithConstraints(

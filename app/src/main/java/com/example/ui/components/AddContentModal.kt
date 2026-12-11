@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -171,8 +170,7 @@ fun AddContentModal(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .displayCutoutPadding()
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
+                .symmetricSafeDrawingCutoutPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -439,9 +437,12 @@ internal fun OptionsSelectView(
         )
     )
 
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { firstOptionFocusRequester.requestFocus() }
+    val showFocusEffects = shouldShowFocusEffects()
+    if (showFocusEffects) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            runCatching { firstOptionFocusRequester.requestFocus() }
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -524,8 +525,10 @@ private fun OptionCard(
     val sizePx = remember(density) { with(density) { 54.dp.roundToPx().coerceAtLeast(1) } }
     var imageFailed by remember(appIconUrl) { mutableStateOf(false) }
 
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
 
     Card(
         onClick = onClick,
@@ -906,8 +909,10 @@ internal fun AddGfnSearchView(
                     modifier = Modifier.fillMaxSize().testTag("gfn_poster_grid")
                 ) {
                     itemsIndexed(gfnTitles, key = { _, it -> it.id }) { index, gfnGame ->
+                        val showFocusEffects = shouldShowFocusEffects()
                         val itemInteraction = remember { MutableInteractionSource() }
-                        val itemFocused by itemInteraction.collectIsFocusedAsState()
+                        val rawItemFocused by itemInteraction.collectIsFocusedAsState()
+                        val itemFocused = showFocusEffects && rawItemFocused
                         Column(
                             modifier = Modifier
                                 .focusRequester(posterRequesters[index])
@@ -1270,8 +1275,10 @@ private fun LunaPosterOptionItem(
         }
     }
 
+    val showFocusEffects = shouldShowFocusEffects()
     val itemInteraction = remember { MutableInteractionSource() }
-    val itemFocused by itemInteraction.collectIsFocusedAsState()
+    val rawItemFocused by itemInteraction.collectIsFocusedAsState()
+    val itemFocused = showFocusEffects && rawItemFocused
 
     Column(
         modifier = modifier

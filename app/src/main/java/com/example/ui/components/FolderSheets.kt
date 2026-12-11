@@ -110,9 +110,11 @@ fun FolderContentsSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        LaunchedEffect(folder.id, apps.isEmpty()) {
-            withFrameNanos { }
-            runCatching { initialFocusRequester.requestFocus() }
+        if (showFocusEffects) {
+            LaunchedEffect(folder.id, apps.isEmpty()) {
+                withFrameNanos { }
+                runCatching { initialFocusRequester.requestFocus() }
+            }
         }
         Column(
             modifier = Modifier
@@ -137,7 +139,11 @@ fun FolderContentsSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
-                        .tvFocusBorder(headerInteraction, shape = RoundedCornerShape(16.dp))
+                        .tvFocusBorder(
+                            headerInteraction,
+                            shape = RoundedCornerShape(16.dp),
+                            showFocusEffects = showFocusEffects
+                        )
                         .clickable(interactionSource = headerInteraction, indication = null, onClick = onCustomizeFolder)
                         .padding(vertical = 4.dp, horizontal = 4.dp)
                         .testTag("folder_sheet_header"),
@@ -166,7 +172,11 @@ fun FolderContentsSheet(
                     onClick = onManageFolderApps,
                     interactionSource = manageInteraction,
                     modifier = Modifier
-                        .tvFocusBorder(manageInteraction, shape = CircleShape)
+                        .tvFocusBorder(
+                            manageInteraction,
+                            shape = CircleShape,
+                            showFocusEffects = showFocusEffects
+                        )
                         .testTag("folder_sheet_manage")
                 ) {
                     Icon(
@@ -180,7 +190,11 @@ fun FolderContentsSheet(
                     onClick = onDismiss,
                     interactionSource = closeInteraction,
                     modifier = Modifier
-                        .tvFocusBorder(closeInteraction, shape = CircleShape)
+                        .tvFocusBorder(
+                            closeInteraction,
+                            shape = CircleShape,
+                            showFocusEffects = showFocusEffects
+                        )
                         .testTag("folder_sheet_close")
                 ) {
                     Icon(
@@ -435,6 +449,7 @@ fun FolderPickerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTv = isTelevisionMode()
+    val showFocusEffects = shouldShowFocusEffects()
     var newFolderName by remember { mutableStateOf("") }
     val initialFocusRequester = remember { FocusRequester() }
 
@@ -446,9 +461,11 @@ fun FolderPickerSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        LaunchedEffect(targetItem.id) {
-            withFrameNanos { }
-            runCatching { initialFocusRequester.requestFocus() }
+        if (showFocusEffects) {
+            LaunchedEffect(targetItem.id) {
+                withFrameNanos { }
+                runCatching { initialFocusRequester.requestFocus() }
+            }
         }
         Column(
             modifier = Modifier
@@ -550,7 +567,11 @@ fun FolderPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .tvFocusBorder(rowInteraction, shape = RoundedCornerShape(14.dp))
+                                .tvFocusBorder(
+                                    rowInteraction,
+                                    shape = RoundedCornerShape(14.dp),
+                                    showFocusEffects = showFocusEffects
+                                )
                                 .background(
                                     if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
@@ -611,6 +632,7 @@ fun FolderAppsManageSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTv = isTelevisionMode()
+    val showFocusEffects = shouldShowFocusEffects()
     var selectedIds by remember(folder.id, currentMemberIds) {
         mutableStateOf(currentMemberIds)
     }
@@ -630,9 +652,11 @@ fun FolderAppsManageSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        LaunchedEffect(folder.id) {
-            withFrameNanos { }
-            runCatching { initialFocusRequester.requestFocus() }
+        if (showFocusEffects) {
+            LaunchedEffect(folder.id) {
+                withFrameNanos { }
+                runCatching { initialFocusRequester.requestFocus() }
+            }
         }
         Column(
             modifier = Modifier
@@ -666,7 +690,11 @@ fun FolderAppsManageSheet(
                     onClick = onDismiss,
                     interactionSource = closeInteraction,
                     modifier = Modifier
-                        .tvFocusBorder(closeInteraction, shape = CircleShape)
+                        .tvFocusBorder(
+                            closeInteraction,
+                            shape = CircleShape,
+                            showFocusEffects = showFocusEffects
+                        )
                         .testTag("folder_manage_close")
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
@@ -709,7 +737,11 @@ fun FolderAppsManageSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .tvFocusBorder(itemInteraction, shape = RoundedCornerShape(12.dp))
+                            .tvFocusBorder(
+                                itemInteraction,
+                                shape = RoundedCornerShape(12.dp),
+                                showFocusEffects = showFocusEffects
+                            )
                             .clickable(interactionSource = itemInteraction, indication = null) {
                                 selectedIds = if (checked) {
                                     selectedIds - app.id

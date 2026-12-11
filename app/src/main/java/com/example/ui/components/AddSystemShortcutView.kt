@@ -515,8 +515,10 @@ private fun SystemShortcutAppRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     val count = group.shortcuts.size
 
     Card(
@@ -597,8 +599,10 @@ private fun SystemShortcutItemRow(
         }
     }
 
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
 
     Card(
         onClick = onClick,

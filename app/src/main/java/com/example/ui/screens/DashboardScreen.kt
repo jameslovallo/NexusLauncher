@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -156,6 +158,7 @@ import com.example.ui.components.FolderAppsManageSheet
 import com.example.ui.components.FolderContentsSheet
 import com.example.ui.components.FolderPickerSheet
 import com.example.ui.components.ItemContextMenuSheet
+import com.example.ui.components.LocalControllerConnected
 import com.example.ui.components.LocalFolderPreviewItems
 import com.example.ui.components.LocalThemedAppIcons
 import com.example.ui.components.SettingsModal
@@ -171,6 +174,8 @@ import com.example.ui.components.hasCustomAppIconUrl
 import com.example.ui.components.isTelevisionMode
 import com.example.ui.components.resolveAppIconUrl
 import com.example.ui.components.shouldShowFocusEffects
+import com.example.ui.components.symmetricSafeDrawingCutoutPadding
+import com.example.ui.components.symmetricSafeDrawingHorizontalPadding
 import com.example.ui.components.tvFocusBorder
 import com.example.data.repository.GameRepository
 import com.example.ui.viewmodel.AddModalSubView
@@ -533,7 +538,11 @@ fun DashboardScreen(
     // Room writes are asynchronous, so the list may still show the old contents when the
     // overlay closes. Repeat the request briefly until a card in the active view reports
     // focus (the page containers clear the pending target when that happens).
-    LaunchedEffect(noOverlayOpen, focusReturn, activeLibraryItems) {
+    LaunchedEffect(showFocusEffects, noOverlayOpen, focusReturn, activeLibraryItems) {
+        if (!showFocusEffects) {
+            if (noOverlayOpen && focusReturn != null) focusReturn = null
+            return@LaunchedEffect
+        }
         val target = focusReturn ?: return@LaunchedEffect
         if (!noOverlayOpen) return@LaunchedEffect
         // Ask straight away: the frame that removes the sheet and the item must already show
@@ -592,7 +601,11 @@ fun DashboardScreen(
         gamesDisplay.firstOrNull()?.id,
         appListEntries.firstOrNull { it is AppListEntry.App },
     ) {
-        if (!showFocusEffects || !noOverlayOpen) return@LaunchedEffect
+        if (!showFocusEffects) {
+            focusedViewKey = null
+            return@LaunchedEffect
+        }
+        if (!noOverlayOpen) return@LaunchedEffect
         if (pagerState.isScrollInProgress || appsPagerState.isScrollInProgress) return@LaunchedEffect
         if (abs(pagerState.currentPageOffsetFraction) > 0.01f ||
             abs(appsPagerState.currentPageOffsetFraction) > 0.01f
@@ -714,7 +727,8 @@ fun DashboardScreen(
 
     CompositionLocalProvider(
         LocalThemedAppIcons provides themedAppIcons,
-        LocalFolderPreviewItems provides folderMembersMap
+        LocalFolderPreviewItems provides folderMembersMap,
+        LocalControllerConnected provides controllerState.isConnected
     ) {
         BoxWithConstraints(
             modifier = modifier.fillMaxSize()
@@ -787,11 +801,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    // In the compact landscape game row the cutout inset is handled inside
-                    // the row, so the row can draw the previous poster underneath the camera.
-                    .then(
-                        if (isCompactLandscape) Modifier else Modifier.displayCutoutPadding()
-                    )
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical))
             ) {
                 // Top Navigation Bar (+ Icon Left, Apps/Games Center, Settings Gear Right)
                 TopNavBar(
@@ -823,13 +833,13 @@ fun DashboardScreen(
                         runCatching { target.requestFocus() }
                     },
                     modifier = Modifier
+                        .symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                         // Measure where the bar ends so the Apps background fade can start at
                         // the top of the screen and stop exactly at the bar's bottom edge.
                         .onGloballyPositioned { coordinates ->
                             topBarBottomPx =
                                 coordinates.positionInRoot().y + coordinates.size.height
                         }
-                        .then(if (isCompactLandscape) Modifier.displayCutoutPadding() else Modifier)
                 )
 
                 // Optional Search Bar
@@ -837,9 +847,7 @@ fun DashboardScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (isCompactLandscape) Modifier.displayCutoutPadding() else Modifier
-                            )
+                            .symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                             .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -934,20 +942,15 @@ fun DashboardScreen(
                                                     .fillMaxWidth()
                                                     .heightIn(min = pageMaxHeight)
                                                     .verticalScroll(rememberScrollState())
-                                                    .then(
-                                                        if (isCompactLandscape) {
-                                                            Modifier.displayCutoutPadding()
-                                                        } else {
-                                                            Modifier
-                                                        }
-                                                    )
                                             ) {
                                                 EmptyLibraryState(
                                                     isGamesTab = true,
                                                     searchQuery = searchQuery,
                                                     onAddClicked = { viewModel.openAddModal() },
                                                     focusEnabled = gamesCanFocus,
-                                                    modifier = Modifier.heightIn(min = pageMaxHeight)
+                                                    modifier = Modifier
+                                                        .heightIn(min = pageMaxHeight)
+                                                        .symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                                                 )
                                             }
                                         } else {
@@ -986,6 +989,7 @@ fun DashboardScreen(
                                         hostState = gamesSnackbarHostState,
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
+                                            .symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                                             .navigationBarsPadding()
                                             .padding(horizontal = 16.dp, vertical = 12.dp)
                                             .testTag("games_refresh_snackbar")
@@ -997,9 +1001,7 @@ fun DashboardScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .then(
-                                            if (isCompactLandscape) Modifier.displayCutoutPadding() else Modifier
-                                        )
+                                        .symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                                         .focusGroup()
                                         .focusProperties {
                                             exit = { direction ->
@@ -1723,7 +1725,7 @@ private fun DashboardSettingsOverlay(
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun GamesPosterGrid(
+internal fun GamesPosterGrid(
     games: List<GameItem>,
     focusedItemId: String?,
     showFocusEffects: Boolean,
@@ -1736,6 +1738,8 @@ private fun GamesPosterGrid(
     rowState: LazyListState,
     compactLandscape: Boolean,
     compactViewportHeight: Dp = 0.dp,
+    displayCutoutInsets: WindowInsets = WindowInsets.displayCutout,
+    navigationBarInsets: WindowInsets = WindowInsets.navigationBars,
     onSwipeToApps: () -> Unit = {},
     onNavigateUpToNav: (() -> Unit)? = null,
     onGameClick: (GameItem) -> Unit,
@@ -1743,9 +1747,8 @@ private fun GamesPosterGrid(
     onGameFocus: (GameItem) -> Unit = {}
 ) {
     val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
     val navigationBarInset =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        navigationBarInsets.asPaddingValues().calculateBottomPadding()
     // The grid draws behind the app-switcher bar, so keep focused posters that extra
     // distance above the viewport edge in addition to a small scale/outline margin.
     val focusMarginPx = with(density) { (10.dp + navigationBarInset).toPx() }
@@ -1785,30 +1788,26 @@ private fun GamesPosterGrid(
     fun itemRequesterModifier(id: String): Modifier =
         itemFocusRequester?.let { Modifier.focusRequester(it(id)) } ?: Modifier
 
-    LaunchedEffect(focusedItemId, compactLandscape) {
-        val idx = focusedItemId?.let { id -> games.indexOfFirst { it.id == id } } ?: -1
-        if (idx < 0) return@LaunchedEffect
-
-        if (compactLandscape) {
-            // The content padding keeps the focused poster just to the right of the
-            // camera cutout while earlier posters can scroll underneath it.
-            runCatching { rowState.animateScrollToItem(idx) }
+    LaunchedEffect(focusedItemId, compactLandscape, showFocusEffects, games) {
+        if (compactLandscape && showFocusEffects) {
+            val idx = focusedItemId?.let { id -> games.indexOfFirst { it.id == id } } ?: -1
+            if (idx >= 0) {
+                runCatching { rowState.animateScrollToItem(idx) }
+            }
         }
-        // In the grid, the custom BringIntoViewSpec above already keeps the focused
-        // poster clear of the app-switcher bar as part of the focus scroll animation.
     }
 
     if (compactLandscape) {
         // Small landscape screens: a single horizontal row that steps one poster at a
-        // time. The row is centered vertically and does not fill the screen height, so a
-        // horizontal drag above/below the posters can still switch between Apps/Games.
+        // time. The row is centered vertically and spans full width so focused posters stay
+        // left-aligned inside the cutout-safe padding while previous posters slide under the
+        // camera cutout.
         val snapFling = rememberSnapFlingBehavior(lazyListState = rowState)
-        val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
-        val navigationPadding = WindowInsets.navigationBars.asPaddingValues()
-        val startInset = cutoutPadding.calculateLeftPadding(layoutDirection) +
-            navigationPadding.calculateLeftPadding(layoutDirection)
-        val endInset = cutoutPadding.calculateRightPadding(layoutDirection) +
-            navigationPadding.calculateRightPadding(layoutDirection)
+        val horizontalInset = symmetricSafeDrawingHorizontalPadding(
+            displayCutoutInsets = displayCutoutInsets,
+            navigationBarInsets = navigationBarInsets
+        )
+        val navigationPadding = navigationBarInsets.asPaddingValues()
         val topInset = navigationPadding.calculateTopPadding()
         val bottomInset = navigationPadding.calculateBottomPadding()
         val swipeThreshold = with(density) { 48.dp.toPx() }
@@ -1883,12 +1882,12 @@ private fun GamesPosterGrid(
                 state = rowState,
                 flingBehavior = snapFling,
                 contentPadding = PaddingValues(
-                    start = 20.dp + startInset,
+                    start = horizontalInset + 20.dp,
                     top = 10.dp + topInset,
-                    end = 28.dp + endInset,
+                    end = horizontalInset + 20.dp,
                     bottom = 10.dp + bottomInset
                 ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1938,6 +1937,11 @@ private fun GamesPosterGrid(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .symmetricSafeDrawingCutoutPadding(
+                includeVerticalCutout = false,
+                displayCutoutInsets = displayCutoutInsets,
+                navigationBarInsets = navigationBarInsets
+            )
             .focusGroup()
     ) {
         val horizontalPadding = 16.dp

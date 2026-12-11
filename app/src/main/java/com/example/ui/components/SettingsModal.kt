@@ -57,11 +57,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.GridView
@@ -216,9 +219,12 @@ fun SettingsModal(
     var zipInput by remember(weatherZip) { mutableStateOf(weatherZip) }
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val showFocusEffects = shouldShowFocusEffects()
     val backFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        runCatching { backFocusRequester.requestFocus() }
+    if (showFocusEffects) {
+        LaunchedEffect(Unit) {
+            runCatching { backFocusRequester.requestFocus() }
+        }
     }
 
     // These settings depend on external system state, so re-read them whenever the screen
@@ -321,8 +327,8 @@ fun SettingsModal(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .displayCutoutPadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .symmetricSafeDrawingCutoutPadding()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -1206,9 +1212,12 @@ private fun TvDriveDeviceAuthDialog(
     val qrBitmap = remember(session.qrTargetUrl) {
         generateQrImageBitmap(session.qrTargetUrl)
     }
+    val showFocusEffects = shouldShowFocusEffects()
     val cancelFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(session.deviceCode) {
-        runCatching { cancelFocusRequester.requestFocus() }
+    if (showFocusEffects) {
+        LaunchedEffect(session.deviceCode) {
+            runCatching { cancelFocusRequester.requestFocus() }
+        }
     }
 
     Dialog(
@@ -1476,8 +1485,10 @@ private fun IconPackRow(
     testTag: String
 ) {
     val context = LocalContext.current
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1555,8 +1566,10 @@ private fun HiddenItemRow(
     onRestore: () -> Unit
 ) {
     val context = LocalContext.current
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
 
     Row(
         modifier = Modifier
@@ -1641,8 +1654,10 @@ private fun ThemeStyleCard(
     } else {
         MaterialTheme.colorScheme.primary
     }
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     Card(
         onClick = onSelect,
         interactionSource = interactionSource,
@@ -1711,8 +1726,10 @@ private fun FavoritesLayoutCard(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     Card(
         onClick = onSelect,
         interactionSource = interactionSource,

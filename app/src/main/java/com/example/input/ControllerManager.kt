@@ -47,7 +47,9 @@ class ControllerManager(context: Context) : InputManager.InputDeviceListener {
         var primaryName = "No Controller"
 
         for (id in deviceIds) {
+            if (id < 0) continue
             val device = inputManager.getInputDevice(id) ?: continue
+            if (device.isVirtual) continue
             val sources = device.sources
             val isGamepad = (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
             val isJoystick = (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK

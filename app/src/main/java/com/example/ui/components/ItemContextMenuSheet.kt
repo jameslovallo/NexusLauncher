@@ -90,6 +90,7 @@ fun ItemContextMenuSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTv = isTelevisionMode()
+    val showFocusEffects = shouldShowFocusEffects()
     val isFolder = item.type == GameType.FOLDER
     val firstActionFocusRequester = remember { FocusRequester() }
 
@@ -101,9 +102,11 @@ fun ItemContextMenuSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        LaunchedEffect(item.id) {
-            withFrameNanos { }
-            runCatching { firstActionFocusRequester.requestFocus() }
+        if (showFocusEffects) {
+            LaunchedEffect(item.id) {
+                withFrameNanos { }
+                runCatching { firstActionFocusRequester.requestFocus() }
+            }
         }
         Column(
             modifier = Modifier
@@ -258,9 +261,11 @@ internal fun ContextMenuHeaderBar(
     appInfoTestTag: String = "context_menu_app_info"
 ) {
     // The header pill stays transparent until it is pressed or focused with a controller.
+    val showFocusEffects = shouldShowFocusEffects()
     val headerInteractionSource = remember { MutableInteractionSource() }
     val headerPressed by headerInteractionSource.collectIsPressedAsState()
-    val headerFocused by headerInteractionSource.collectIsFocusedAsState()
+    val rawHeaderFocused by headerInteractionSource.collectIsFocusedAsState()
+    val headerFocused = showFocusEffects && rawHeaderFocused
     val headerBackground by animateColorAsState(
         targetValue = when {
             headerPressed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -380,8 +385,10 @@ private fun ContextMenuItemRow(
     subtitle: String? = null,
     isDestructive: Boolean = false
 ) {
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = modifier

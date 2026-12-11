@@ -22,14 +22,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -247,6 +252,7 @@ fun FavoritesHome(
                     }
                 }
             }
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -463,65 +469,88 @@ fun FavoritesHome(
                         val columns = when {
                             configuredColumns > 0 -> configuredColumns
                             isCompactPortrait -> 1
-                            else -> maxOf(
-                                2,
-                                ((maxWidth + spacing) / (minColumnWidth + spacing)).toInt()
+                            else -> minOf(
+                                favorites.size.coerceAtLeast(1),
+                                maxOf(
+                                    2,
+                                    ((maxWidth + spacing) / (minColumnWidth + spacing)).toInt()
+                                )
                             )
                         }
                         val rowGap = 2.dp
-                        val itemWidth = maxWidth / columns
+                        val compactLandscapeSmallBlock =
+                            !isCompactPortrait && !showClockAndDate && configuredColumns == 0 && favorites.size < 4
+                        val itemWidth = if (compactLandscapeSmallBlock) {
+                            minOf(240.dp, maxWidth / columns)
+                        } else {
+                            maxWidth / columns
+                        }
 
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("favorites_text_list"),
-                            horizontalArrangement = Arrangement.spacedBy(0.dp),
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
-                            maxItemsInEachRow = columns
+                        val rowCount = (favorites.size + columns - 1) / columns
+                        Column(
+                            modifier = (if (compactLandscapeSmallBlock) {
+                                Modifier
+                                    .width(itemWidth * columns)
+                                    .align(Alignment.TopCenter)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            })
+                                .testTag("favorites_text_list")
                         ) {
-                            favorites.forEachIndexed { index, app ->
-                                val handleClick = remember(app, onLaunchFavorite) { { onLaunchFavorite(app) } }
-                                val handleLongClick = remember(app, onLongPressFavorite) { { onLongPressFavorite(app) } }
-                                val handleFocus = remember(app, onFocusFavorite) { { onFocusFavorite(app) } }
-                                val focusNavModifier = if (showFocusEffects && index < rowFocusRequesters.size) {
-                                    Modifier
-                                        .focusRequester(rowFocusRequesters[index])
-                                        .favoriteDpadNavigation(
-                                            index = index,
-                                            columns = columns,
-                                            itemCount = favorites.size,
-                                            requesters = rowFocusRequesters,
-                                            onNavigateDownToAppList = onNavigateDownToAppList
+                            repeat(rowCount) { rowIndex ->
+                                val rowStart = rowIndex * columns
+                                val rowEnd = minOf(rowStart + columns, favorites.size)
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    for (index in rowStart until rowEnd) {
+                                        val app = favorites[index]
+                                        val handleClick = remember(app, onLaunchFavorite) { { onLaunchFavorite(app) } }
+                                        val handleLongClick = remember(app, onLongPressFavorite) { { onLongPressFavorite(app) } }
+                                        val handleFocus = remember(app, onFocusFavorite) { { onFocusFavorite(app) } }
+                                        val focusNavModifier = if (showFocusEffects && index < rowFocusRequesters.size) {
+                                            Modifier
+                                                .focusRequester(rowFocusRequesters[index])
+                                                .favoriteDpadNavigation(
+                                                    index = index,
+                                                    columns = columns,
+                                                    itemCount = favorites.size,
+                                                    requesters = rowFocusRequesters,
+                                                    onNavigateDownToAppList = onNavigateDownToAppList
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                        AppTextRow(
+                                            app = app,
+                                            isFocused = app.id == focusedItemId,
+                                            showFocusEffects = showFocusEffects,
+                                            testTag = "favorite_app_${app.id}",
+                                            onClick = handleClick,
+                                            onLongClick = handleLongClick,
+                                            onFocus = handleFocus,
+                                            contentPadding = PaddingValues(
+                                                horizontal = 6.dp + spacing / 2,
+                                                vertical = 9.dp + rowGap / 2
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusProperties { canFocus = focusEnabled }
+                                                .then(itemRequesterModifier(app.id))
+                                                .then(focusNavModifier)
+                                                .then(
+                                                    if (index == 0) {
+                                                        firstItemFocusRequester?.let { Modifier.focusRequester(it) }
+                                                            ?: Modifier
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
                                         )
-                                } else {
-                                    Modifier
+                                    }
+                                    val emptySlots = columns - (rowEnd - rowStart)
+                                    repeat(emptySlots) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
-                                AppTextRow(
-                                    app = app,
-                                    isFocused = app.id == focusedItemId,
-                                    showFocusEffects = showFocusEffects,
-                                    testTag = "favorite_app_${app.id}",
-                                    onClick = handleClick,
-                                    onLongClick = handleLongClick,
-                                    onFocus = handleFocus,
-                                    contentPadding = PaddingValues(
-                                        horizontal = 6.dp + spacing / 2,
-                                        vertical = 9.dp + rowGap / 2
-                                    ),
-                                    modifier = Modifier
-                                        .width(itemWidth)
-                                        .focusProperties { canFocus = focusEnabled }
-                                        .then(itemRequesterModifier(app.id))
-                                        .then(focusNavModifier)
-                                        .then(
-                                            if (index == 0) {
-                                                firstItemFocusRequester?.let { Modifier.focusRequester(it) }
-                                                    ?: Modifier
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                )
                             }
                         }
                     } else {
@@ -928,6 +957,7 @@ fun FavoriteActionsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val showFocusEffects = shouldShowFocusEffects()
     val isFolder = item.type == GameType.FOLDER
     val firstActionFocusRequester = remember { FocusRequester() }
 
@@ -938,9 +968,11 @@ fun FavoriteActionsSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        LaunchedEffect(item.id) {
-            withFrameNanos { }
-            runCatching { firstActionFocusRequester.requestFocus() }
+        if (showFocusEffects) {
+            LaunchedEffect(item.id) {
+                withFrameNanos { }
+                runCatching { firstActionFocusRequester.requestFocus() }
+            }
         }
         Column(
             modifier = Modifier
@@ -1010,6 +1042,7 @@ fun EditFavoritesSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val showFocusEffects = shouldShowFocusEffects()
     val editable = remember {
         mutableStateListOf<GameItem>().apply { addAll(favorites) }
     }
@@ -1025,9 +1058,11 @@ fun EditFavoritesSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        LaunchedEffect(Unit) {
-            withFrameNanos { }
-            runCatching { doneFocusRequester.requestFocus() }
+        if (showFocusEffects) {
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                runCatching { doneFocusRequester.requestFocus() }
+            }
         }
         Column(
             modifier = Modifier
@@ -1256,8 +1291,10 @@ private fun FavoriteActionRow(
     modifier: Modifier = Modifier,
     isDestructive: Boolean = false
 ) {
+    val showFocusEffects = shouldShowFocusEffects()
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rawFocused by interactionSource.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = modifier

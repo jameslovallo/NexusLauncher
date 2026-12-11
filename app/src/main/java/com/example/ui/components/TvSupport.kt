@@ -12,9 +12,18 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +38,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -38,7 +46,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,11 +84,66 @@ fun isTelevisionMode(): Boolean {
     }
 }
 
+val LocalControllerConnected = compositionLocalOf { false }
+
 @Composable
-fun shouldShowFocusEffects(controllerConnected: Boolean): Boolean {
-    val isTv = isTelevisionMode()
-    val inputMode = LocalInputModeManager.current.inputMode
-    return isTv || controllerConnected || inputMode == InputMode.Keyboard
+fun shouldShowFocusEffects(
+    controllerConnected: Boolean = LocalControllerConnected.current
+): Boolean {
+    return isTelevisionMode() || controllerConnected
+}
+
+/**
+ * Computes the symmetric horizontal inset (the larger of left and right across
+ * [displayCutoutInsets] and optional [navigationBarInsets]) so centered UI and full-bleed
+ * carousels stay balanced around asymmetric punch-hole camera cutouts in landscape.
+ */
+@Composable
+fun symmetricSafeDrawingHorizontalPadding(
+    includeHorizontalNavBars: Boolean = true,
+    displayCutoutInsets: WindowInsets = WindowInsets.displayCutout,
+    navigationBarInsets: WindowInsets = WindowInsets.navigationBars
+): Dp {
+    val layoutDirection = LocalLayoutDirection.current
+    val cutoutPadding = displayCutoutInsets.asPaddingValues()
+    val navPadding = if (includeHorizontalNavBars) {
+        navigationBarInsets.asPaddingValues()
+    } else {
+        null
+    }
+    val leftInset = cutoutPadding.calculateLeftPadding(layoutDirection) +
+        (navPadding?.calculateLeftPadding(layoutDirection) ?: 0.dp)
+    val rightInset = cutoutPadding.calculateRightPadding(layoutDirection) +
+        (navPadding?.calculateRightPadding(layoutDirection) ?: 0.dp)
+    return maxOf(leftInset, rightInset)
+}
+
+/**
+ * Pads left and right evenly by the larger horizontal inset of [WindowInsets.displayCutout]
+ * and [WindowInsets.navigationBars], and preserves any unconsumed vertical cutout inset so
+ * asymmetric punch-hole camera cutouts keep centered layouts centered in landscape.
+ */
+@Composable
+fun Modifier.symmetricSafeDrawingCutoutPadding(
+    includeVerticalCutout: Boolean = true,
+    includeHorizontalNavBars: Boolean = true,
+    displayCutoutInsets: WindowInsets = WindowInsets.displayCutout,
+    navigationBarInsets: WindowInsets = WindowInsets.navigationBars
+): Modifier {
+    val horizontalInset = symmetricSafeDrawingHorizontalPadding(
+        includeHorizontalNavBars = includeHorizontalNavBars,
+        displayCutoutInsets = displayCutoutInsets,
+        navigationBarInsets = navigationBarInsets
+    )
+    return this
+        .then(
+            if (includeVerticalCutout) {
+                Modifier.windowInsetsPadding(displayCutoutInsets.only(WindowInsetsSides.Vertical))
+            } else {
+                Modifier
+            }
+        )
+        .padding(horizontal = horizontalInset)
 }
 
 private fun isSelectKey(key: Key): Boolean =
@@ -222,10 +285,15 @@ fun Modifier.tvFocusBorder(
     shape: Shape = RoundedCornerShape(12.dp),
     focusedWidth: Dp = 2.dp,
     unfocusedColor: Color = Color.Transparent,
-    unfocusedWidth: Dp = 0.dp
+    unfocusedWidth: Dp = 0.dp,
+    showFocusEffects: Boolean = shouldShowFocusEffects()
 ): Modifier {
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    return if (isFocused) {
+    val isFocused = if (showFocusEffects) {
+        interactionSource.collectIsFocusedAsState().value
+    } else {
+        false
+    }
+    return if (showFocusEffects && isFocused) {
         this.border(focusedWidth, MaterialTheme.colorScheme.primary, shape)
     } else if (unfocusedWidth > 0.dp) {
         this.border(unfocusedWidth, unfocusedColor, shape)
