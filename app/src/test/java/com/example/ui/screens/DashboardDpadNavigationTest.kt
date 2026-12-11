@@ -335,6 +335,7 @@ class DashboardDpadNavigationTest {
 
     private fun topBarTags() = listOf(
         "topbar_add_button",
+        "tab_widgets",
         "tab_apps",
         "tab_games",
         "topbar_settings_button"

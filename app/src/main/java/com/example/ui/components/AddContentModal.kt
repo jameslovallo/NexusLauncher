@@ -135,6 +135,7 @@ fun AddContentModal(
     onAddSystemLauncherShortcut: (SystemShortcutEntry) -> Unit = {},
     onCreateSystemShortcutResult: (SystemShortcutEntry, Intent, () -> Unit) -> Unit = { _, _, _ -> },
     onOpenHomeSettings: () -> Unit = {},
+    onOpenWidgetPicker: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var selectedShortcutAppPackage by remember { mutableStateOf<String?>(null) }
@@ -269,6 +270,7 @@ fun AddContentModal(
                                         selectedShortcutAppPackage = null
                                         onNavigateSubView(AddModalSubView.ADD_SYSTEM_SHORTCUT)
                                     },
+                                    onSelectWidget = onOpenWidgetPicker,
                                     bottomContentPadding = bottomContentPadding,
                                     firstOptionFocusRequester = targetPrimaryFocusRequester
                                 )
@@ -385,6 +387,7 @@ internal fun OptionsSelectView(
     onSelectMoonlight: () -> Unit,
     onSelectWebUrl: () -> Unit,
     onSelectSystemShortcut: () -> Unit = {},
+    onSelectWidget: () -> Unit = {},
     bottomContentPadding: Dp = 24.dp,
     firstOptionFocusRequester: FocusRequester = remember { FocusRequester() },
     iconResolver: suspend (Context, Map<String, String>) -> Map<String, String> = { ctx, themed ->
@@ -436,6 +439,12 @@ internal fun OptionsSelectView(
             title = "System Shortcut",
             testTag = "option_add_system_shortcut",
             onClick = onSelectSystemShortcut
+        ),
+        DiscoverOption(
+            icon = WidgetsTabIcon,
+            title = "Widget",
+            testTag = "option_add_widget",
+            onClick = onSelectWidget
         )
     )
 

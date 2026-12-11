@@ -1,0 +1,270 @@
+package com.example.ui.components
+
+import android.appwidget.AppWidgetProviderInfo
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.example.data.service.PlacedWidget
+import com.example.data.service.WidgetCapabilities
+import com.example.data.service.resolveGridSquareWidgetSize
+import com.example.data.service.resolveResponsiveWidgetGridColumns
+import com.example.data.service.resolveWidgetSquareCellSize
+import com.example.ui.viewmodel.MainLibraryTab
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class WidgetsLayoutAndCapsuleTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val sampleWidgets = listOf(
+        PlacedWidget(101, "com.example.w1", "WidgetOne", "Compact Widget"),
+        PlacedWidget(102, "com.example.w2", "WidgetTwo", "Tall Widget"),
+        PlacedWidget(103, "com.example.w3", "WidgetThree", "Fixed Widget")
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `phone stacks widgets full width according to actual height with uniform spacing`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 250.dp,
+                minHeightDp = 96.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 250.dp,
+                minHeightDp = 220.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            103 to WidgetCapabilities(
+                minWidthDp = 200.dp,
+                minHeightDp = 140.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = sampleWidgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onWidgetLongClick = {},
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val secondBounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        val thirdBounds = composeRule.onNodeWithTag("widget_phone_item_103").getUnclippedBoundsInRoot()
+
+        val w1 = firstBounds.right.value - firstBounds.left.value
+        val w2 = secondBounds.right.value - secondBounds.left.value
+        val h1 = firstBounds.bottom.value - firstBounds.top.value
+        val h2 = secondBounds.bottom.value - secondBounds.top.value
+        val h3 = thirdBounds.bottom.value - thirdBounds.top.value
+
+        assertEquals(w1, w2, 0.5f)
+        assertTrue("Expected full-width widgets (~379dp), got $w1", w1 > 350f)
+        assertEquals(96f, h1, 1f)
+        assertEquals(220f, h2, 1f)
+        assertEquals(140f, h3, 1f)
+
+        val gap12 = secondBounds.top.value - firstBounds.bottom.value
+        val gap23 = thirdBounds.top.value - secondBounds.bottom.value
+        assertEquals(16f, gap12, 1f)
+        assertEquals(gap12, gap23, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp-w1280dp-h800dp-xhdpi")
+    fun `large device grid uses responsive pixel-8 columns with uniform squares and centered fixed widgets`() {
+        val capabilities = mapOf(
+            // Fully resizable: fills corner-to-corner
+            101 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 180.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            // Fixed non-resizable smaller widget: must center horizontally & vertically inside square
+            102 to WidgetCapabilities(
+                minWidthDp = 220.dp,
+                minHeightDp = 140.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_NONE
+            ),
+            // Max resize smaller than cell: cannot cover full square -> centered
+            103 to WidgetCapabilities(
+                minWidthDp = 120.dp,
+                minHeightDp = 120.dp,
+                maxResizeWidthDp = 260.dp,
+                maxResizeHeightDp = 240.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = sampleWidgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onWidgetLongClick = {},
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sq101 = composeRule.onNodeWithTag("widget_grid_square_101").getUnclippedBoundsInRoot()
+        val sq102 = composeRule.onNodeWithTag("widget_grid_square_102").getUnclippedBoundsInRoot()
+        val sq103 = composeRule.onNodeWithTag("widget_grid_square_103").getUnclippedBoundsInRoot()
+
+        // All 3 fit on row 0 on a 1280dp tablet (base ~390dp -> 3 columns)
+        assertEquals(sq101.top.value, sq102.top.value, 1f)
+        assertEquals(sq102.top.value, sq103.top.value, 1f)
+
+        // All grid squares have identical height and width (square)
+        val sq1H = sq101.bottom.value - sq101.top.value
+        val sq2H = sq102.bottom.value - sq102.top.value
+        val sq3H = sq103.bottom.value - sq103.top.value
+        val sq1W = sq101.right.value - sq101.left.value
+        assertEquals(sq1W, sq1H, 1f)
+        assertEquals(sq1H, sq2H, 1f)
+        assertEquals(sq2H, sq3H, 1f)
+
+        // Resizable widget 101 fills the grid square corner-to-corner
+        val content101 = composeRule.onNodeWithTag("widget_content_101", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(sq101.left.value, content101.left.value, 1f)
+        assertEquals(sq101.top.value, content101.top.value, 1f)
+        assertEquals(sq101.right.value, content101.right.value, 1f)
+        assertEquals(sq101.bottom.value, content101.bottom.value, 1f)
+
+        // Fixed widget 102 is horizontally and vertically centered inside its square
+        val content102 = composeRule.onNodeWithTag("widget_content_102", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val squareCenterX102 = (sq102.left.value + sq102.right.value) / 2f
+        val squareCenterY102 = (sq102.top.value + sq102.bottom.value) / 2f
+        val contentCenterX102 = (content102.left.value + content102.right.value) / 2f
+        val contentCenterY102 = (content102.top.value + content102.bottom.value) / 2f
+        assertEquals(squareCenterX102, contentCenterX102, 1f)
+        assertEquals(squareCenterY102, contentCenterY102, 1f)
+        assertTrue(content102.right.value - content102.left.value < sq102.right.value - sq102.left.value - 10f)
+        assertTrue(content102.bottom.value - content102.top.value < sq2H - 10f)
+    }
+
+    @Test
+    fun `responsive grid column calculation uses Pixel 8 base width`() {
+        assertEquals(1, resolveResponsiveWidgetGridColumns(380.dp))
+        assertEquals(2, resolveResponsiveWidgetGridColumns(800.dp))
+        assertEquals(3, resolveResponsiveWidgetGridColumns(1248.dp))
+
+        val cell2Col = resolveWidgetSquareCellSize(800.dp, 2)
+        val fixedSpec = resolveGridSquareWidgetSize(
+            WidgetCapabilities(minWidthDp = 200.dp, minHeightDp = 150.dp, resizeMode = AppWidgetProviderInfo.RESIZE_NONE),
+            cell2Col
+        )
+        assertFalse(fixedSpec.coversFullContainer)
+        assertEquals(200f, fixedSpec.targetWidthDp.value, 0.5f)
+        assertEquals(150f, fixedSpec.targetHeightDp.value, 0.5f)
+    }
+
+    @Test
+    fun `capsule switcher shows icon-only tabs in order and glides smoothly with pager progress`() {
+        var pagerProgress by mutableFloatStateOf(1f)
+        var selectedTab by mutableStateOf(MainLibraryTab.APPS)
+
+        composeRule.setContent {
+            MaterialTheme {
+                TopNavBar(
+                    currentTab = selectedTab,
+                    pagerProgress = { pagerProgress },
+                    onTabSelected = { selectedTab = it },
+                    onOpenAddModal = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // No text labels inside switcher
+        composeRule.onNodeWithText("Apps").assertDoesNotExist()
+        composeRule.onNodeWithText("Games").assertDoesNotExist()
+        composeRule.onNodeWithText("Widgets").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("nav_capsule_switcher").assertIsDisplayed()
+        val widgetsBounds = composeRule.onNodeWithTag("tab_widgets").getUnclippedBoundsInRoot()
+        val appsBounds = composeRule.onNodeWithTag("tab_apps").getUnclippedBoundsInRoot()
+        val gamesBounds = composeRule.onNodeWithTag("tab_games").getUnclippedBoundsInRoot()
+        assertTrue(widgetsBounds.left < appsBounds.left)
+        assertTrue(appsBounds.left < gamesBounds.left)
+
+        val pillAtApps = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
+        assertEquals(
+            (appsBounds.left.value + appsBounds.right.value) / 2f,
+            (pillAtApps.left.value + pillAtApps.right.value) / 2f,
+            1.5f
+        )
+
+        // Mid-swipe halfway between Widgets (0) and Apps (1)
+        composeRule.runOnIdle { pagerProgress = 0.5f }
+        composeRule.waitForIdle()
+        val pillMid = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
+        val expectedMidCenterX = ((widgetsBounds.left.value + widgetsBounds.right.value) / 2f +
+            (appsBounds.left.value + appsBounds.right.value) / 2f) / 2f
+        val actualMidCenterX = (pillMid.left.value + pillMid.right.value) / 2f
+        assertEquals(expectedMidCenterX, actualMidCenterX, 1.5f)
+        assertTrue(
+            "Expected expressive capsule to stretch wider during transition",
+            (pillMid.right.value - pillMid.left.value) > (pillAtApps.right.value - pillAtApps.left.value)
+        )
+
+        // Fully on Widgets (0)
+        composeRule.runOnIdle { pagerProgress = 0f }
+        composeRule.waitForIdle()
+        val pillAtWidgets = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
+        assertEquals(
+            (widgetsBounds.left.value + widgetsBounds.right.value) / 2f,
+            (pillAtWidgets.left.value + pillAtWidgets.right.value) / 2f,
+            1.5f
+        )
+
+        // Clicking games icon selects GAMES
+        composeRule.onNodeWithTag("tab_games").performClick()
+        assertEquals(MainLibraryTab.GAMES, selectedTab)
+    }
+}

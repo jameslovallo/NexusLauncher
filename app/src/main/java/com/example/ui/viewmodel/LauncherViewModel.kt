@@ -40,6 +40,7 @@ import com.example.data.service.LibrarySyncMode
 import com.example.data.service.LibrarySyncOutcome
 import com.example.data.service.LibrarySyncService
 import com.example.data.service.MOONLIGHT_PACKAGES
+import com.example.data.service.PlacedWidget
 import com.example.data.service.STREAMING_CLIENT_APP_PACKAGES
 import com.example.data.service.SteamGridDbService
 import com.example.data.service.SystemShortcutEntry
@@ -49,6 +50,7 @@ import com.example.data.service.WeatherApp
 import com.example.data.service.WeatherInfo
 import com.example.data.service.WeatherLocationMode
 import com.example.data.service.WeatherService
+import com.example.data.service.WidgetStore
 import com.example.input.ControllerAction
 import com.example.input.ControllerManager
 import com.example.ui.components.hasCustomAppIconUrl
@@ -75,6 +77,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class MainLibraryTab {
+    WIDGETS,
     APPS,
     GAMES
 }
@@ -149,6 +152,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Settings Modal
     private val _showSettingsModal = MutableStateFlow(false)
     val showSettingsModal: StateFlow<Boolean> = _showSettingsModal.asStateFlow()
+
+    // Widget Picker Modal and stored home widgets
+    private val widgetStore = WidgetStore.create(application)
+    private val _placedWidgets = MutableStateFlow(widgetStore.loadWidgets())
+    val placedWidgets: StateFlow<List<PlacedWidget>> = _placedWidgets.asStateFlow()
+
+    private val _showWidgetPicker = MutableStateFlow(false)
+    val showWidgetPicker: StateFlow<Boolean> = _showWidgetPicker.asStateFlow()
 
     // Favorites home layout. Text list is the default.
     private val _favoritesLayout = MutableStateFlow(
@@ -577,6 +588,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openContextMenuForFocusedItem(): Boolean {
+        if (_currentTab.value == MainLibraryTab.WIDGETS) return false
         val focusedId = _focusedItemId.value
         val item = if (focusedId != null) {
             allItems.value.firstOrNull { it.id == focusedId }
@@ -592,9 +604,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return true
     }
 
+    fun openWidgetPicker() {
+        _showAddModal.value = false
+        _showWidgetPicker.value = true
+    }
+
+    fun closeWidgetPicker() {
+        _showWidgetPicker.value = false
+    }
+
+    fun addPlacedWidget(widget: PlacedWidget) {
+        val current = _placedWidgets.value.filterNot { it.appWidgetId == widget.appWidgetId }
+        val updated = current + widget
+        _placedWidgets.value = updated
+        widgetStore.saveWidgets(updated)
+    }
+
+    fun removePlacedWidget(appWidgetId: Int) {
+        val updated = _placedWidgets.value.filterNot { it.appWidgetId == appWidgetId }
+        if (updated.size != _placedWidgets.value.size) {
+            _placedWidgets.value = updated
+            widgetStore.saveWidgets(updated)
+        }
+    }
+
+    fun movePlacedWidget(appWidgetId: Int, delta: Int) {
+        val current = _placedWidgets.value
+        val index = current.indexOfFirst { it.appWidgetId == appWidgetId }
+        if (index < 0) return
+        val targetIndex = (index + delta).coerceIn(0, current.lastIndex)
+        if (targetIndex == index) return
+        val mutable = current.toMutableList()
+        val item = mutable.removeAt(index)
+        mutable.add(targetIndex, item)
+        _placedWidgets.value = mutable
+        widgetStore.saveWidgets(mutable)
+    }
+
     fun isAnyMenuOrModalOpen(): Boolean =
         _showAddModal.value ||
         _showSettingsModal.value ||
+        _showWidgetPicker.value ||
         _editingItem.value != null ||
         _contextMenuItem.value != null ||
         _favoriteActionItem.value != null ||
@@ -2279,6 +2329,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (_weatherApps.value.any { it.packageName == packageName }) {
                 refreshWeatherApps()
             }
+            if (_placedWidgets.value.any { it.providerPackage == packageName }) {
+                val updated = _placedWidgets.value.filterNot { it.providerPackage == packageName }
+                _placedWidgets.value = updated
+                widgetStore.saveWidgets(updated)
+            }
         }
     }
 
@@ -2411,11 +2466,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         return when (action) {
             ControllerAction.PREV_TAB_LB -> {
-                setTab(MainLibraryTab.APPS)
+                val prev = when (_currentTab.value) {
+                    MainLibraryTab.GAMES -> MainLibraryTab.APPS
+                    MainLibraryTab.APPS -> MainLibraryTab.WIDGETS
+                    MainLibraryTab.WIDGETS -> MainLibraryTab.WIDGETS
+                }
+                setTab(prev)
                 true
             }
             ControllerAction.NEXT_TAB_RB -> {
-                setTab(MainLibraryTab.GAMES)
+                val next = when (_currentTab.value) {
+                    MainLibraryTab.WIDGETS -> MainLibraryTab.APPS
+                    MainLibraryTab.APPS -> MainLibraryTab.GAMES
+                    MainLibraryTab.GAMES -> MainLibraryTab.GAMES
+                }
+                setTab(next)
                 true
             }
             ControllerAction.OPEN_CONTEXT_MENU_X -> openContextMenuForFocusedItem()

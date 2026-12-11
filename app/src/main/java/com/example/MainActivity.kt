@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.AppWidgetHostController
 import com.example.ui.components.isTelevisionMode
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.theme.MyApplicationTheme
@@ -72,6 +73,24 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             registerReceiver(userPresentReceiver, filter)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppWidgetHostController.get(this).startListeningSafe()
+    }
+
+    override fun onStop() {
+        AppWidgetHostController.get(this).stopListeningSafe()
+        super.onStop()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (AppWidgetHostController.get(this).onActivityResult(requestCode, resultCode)) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {

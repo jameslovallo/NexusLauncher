@@ -1,6 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,10 +11,13 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +25,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,15 +45,25 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.service.TemperatureUnit
@@ -56,10 +74,14 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 @Composable
 fun TopNavBar(
     currentTab: MainLibraryTab,
+    pagerProgress: (() -> Float)? = null,
     alignEnd: Boolean = false,
     showDateWeather: Boolean = false,
     weatherEnabled: Boolean = false,
@@ -121,7 +143,12 @@ fun TopNavBar(
                     showFocusEffects = showFocusEffects,
                     focusRequester = firstItemFocusRequester
                 )
-                NavTabs(currentTab, showFocusEffects, onTabSelected)
+                ExpressiveCapsuleTabs(
+                    currentTab = currentTab,
+                    pagerProgress = pagerProgress,
+                    showFocusEffects = showFocusEffects,
+                    onTabSelected = onTabSelected
+                )
                 SettingsButton(onOpenSettings, showFocusEffects)
             }
         } else if (alignEnd) {
@@ -137,7 +164,12 @@ fun TopNavBar(
                     showFocusEffects = showFocusEffects,
                     focusRequester = firstItemFocusRequester
                 )
-                NavTabs(currentTab, showFocusEffects, onTabSelected)
+                ExpressiveCapsuleTabs(
+                    currentTab = currentTab,
+                    pagerProgress = pagerProgress,
+                    showFocusEffects = showFocusEffects,
+                    onTabSelected = onTabSelected
+                )
                 SettingsButton(onOpenSettings, showFocusEffects)
             }
         } else {
@@ -146,7 +178,12 @@ fun TopNavBar(
                 showFocusEffects = showFocusEffects,
                 focusRequester = firstItemFocusRequester
             )
-            NavTabs(currentTab, showFocusEffects, onTabSelected)
+            ExpressiveCapsuleTabs(
+                currentTab = currentTab,
+                pagerProgress = pagerProgress,
+                showFocusEffects = showFocusEffects,
+                onTabSelected = onTabSelected
+            )
             SettingsButton(onOpenSettings, showFocusEffects)
         }
     }
@@ -184,37 +221,200 @@ private fun AddButton(
     ) {
         Icon(
             imageVector = Icons.Default.Add,
-            contentDescription = "Add app, shortcut, or GeForce NOW game",
+            contentDescription = "Add app, shortcut, widget, or GeForce NOW game",
             tint = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp)
         )
     }
 }
 
+/**
+ * Icon-only Material 3 Expressive capsule switcher for Widgets (left), Apps (center),
+ * and Games (right) whose active pill glides continuously with the HorizontalPager offset.
+ */
 @Composable
-private fun NavTabs(
+private fun ExpressiveCapsuleTabs(
     currentTab: MainLibraryTab,
+    pagerProgress: (() -> Float)?,
     showFocusEffects: Boolean,
     onTabSelected: (MainLibraryTab) -> Unit
 ) {
-    // Center: plain text tabs, Apps first, active label bold. No background or counts.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TabLabel(
-            label = "Apps",
-            isSelected = currentTab == MainLibraryTab.APPS,
-            showFocusEffects = showFocusEffects,
-            onClick = { onTabSelected(MainLibraryTab.APPS) },
-            testTag = "tab_apps"
-        )
+    val maxIndex = (MainLibraryTab.entries.size - 1).toFloat()
+    val fallbackProgress by animateFloatAsState(
+        targetValue = currentTab.ordinal.toFloat(),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "capsule_fallback_progress"
+    )
+    val resolvedProgress: () -> Float = remember(pagerProgress) {
+        { (pagerProgress?.invoke() ?: fallbackProgress).coerceIn(0f, maxIndex) }
+    }
 
-        Spacer(modifier = Modifier.width(24.dp))
+    val slotWidth = 50.dp
+    val capsulePadding = 4.dp
+    val capsuleHeight = 48.dp
+    val density = LocalDensity.current
+    val slotWidthPx = with(density) { slotWidth.toPx() }
 
-        TabLabel(
-            label = "Games",
-            isSelected = currentTab == MainLibraryTab.GAMES,
-            showFocusEffects = showFocusEffects,
-            onClick = { onTabSelected(MainLibraryTab.GAMES) },
-            testTag = "tab_games"
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+        tonalElevation = 3.dp,
+        modifier = Modifier
+            .height(capsuleHeight)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                shape = CircleShape
+            )
+            .clip(CircleShape)
+            .testTag("nav_capsule_switcher")
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(capsulePadding)
+                .width(slotWidth * MainLibraryTab.entries.size)
+                .fillMaxHeight()
+        ) {
+            // Sliding M3 Expressive capsule pill indicator
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .layout { measurable, constraints ->
+                        val p = resolvedProgress()
+                        val frac = p - floor(p)
+                        val midTransition = 1f - abs(frac - 0.5f) * 2f
+                        val extraWidthPx = (8.dp * midTransition).roundToPx()
+                        val verticalTrimPx = (2.dp * midTransition).roundToPx()
+                        val pillW = (slotWidthPx.roundToInt() + extraWidthPx).coerceAtLeast(1)
+                        val pillH = (constraints.maxHeight - verticalTrimPx).coerceAtLeast(1)
+                        val placeable = measurable.measure(Constraints.fixed(pillW, pillH))
+                        val x = (p * slotWidthPx - extraWidthPx / 2f).roundToInt()
+                        val y = (constraints.maxHeight - pillH) / 2
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.placeRelative(x, y)
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .testTag("nav_capsule_indicator")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CapsuleTabButton(
+                    index = MainLibraryTab.WIDGETS.ordinal,
+                    resolvedProgress = resolvedProgress,
+                    activeIcon = WidgetsTabIcon,
+                    inactiveIcon = WidgetsTabIcon,
+                    contentDescription = "Widgets",
+                    isSelected = currentTab == MainLibraryTab.WIDGETS,
+                    showFocusEffects = showFocusEffects,
+                    onClick = { onTabSelected(MainLibraryTab.WIDGETS) },
+                    testTag = "tab_widgets",
+                    modifier = Modifier.width(slotWidth).fillMaxHeight()
+                )
+                CapsuleTabButton(
+                    index = MainLibraryTab.APPS.ordinal,
+                    resolvedProgress = resolvedProgress,
+                    activeIcon = Icons.Filled.Apps,
+                    inactiveIcon = Icons.Filled.Apps,
+                    contentDescription = "Apps",
+                    isSelected = currentTab == MainLibraryTab.APPS,
+                    showFocusEffects = showFocusEffects,
+                    onClick = { onTabSelected(MainLibraryTab.APPS) },
+                    testTag = "tab_apps",
+                    modifier = Modifier.width(slotWidth).fillMaxHeight()
+                )
+                CapsuleTabButton(
+                    index = MainLibraryTab.GAMES.ordinal,
+                    resolvedProgress = resolvedProgress,
+                    activeIcon = StadiaControllerIcon,
+                    inactiveIcon = StadiaControllerIcon,
+                    contentDescription = "Games",
+                    isSelected = currentTab == MainLibraryTab.GAMES,
+                    showFocusEffects = showFocusEffects,
+                    onClick = { onTabSelected(MainLibraryTab.GAMES) },
+                    testTag = "tab_games",
+                    modifier = Modifier.width(slotWidth).fillMaxHeight()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapsuleTabButton(
+    index: Int,
+    resolvedProgress: () -> Float,
+    activeIcon: ImageVector,
+    inactiveIcon: ImageVector,
+    contentDescription: String,
+    isSelected: Boolean,
+    showFocusEffects: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    var isFocused by remember { mutableStateOf(false) }
+    val focused = isFocused && showFocusEffects
+
+    val closeness by remember(index, resolvedProgress) {
+        derivedStateOf { (1f - abs(resolvedProgress() - index)).coerceIn(0f, 1f) }
+    }
+    val selectedTint = MaterialTheme.colorScheme.onSecondaryContainer
+    val unselectedTint = MaterialTheme.colorScheme.onSurfaceVariant
+    val iconTint = if (focused) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        lerp(unselectedTint, selectedTint, closeness)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .then(
+                if (focused) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .onFocusChanged { isFocused = it.isFocused }
+            .semantics {
+                selected = isSelected
+                role = Role.Tab
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (closeness >= 0.5f) activeIcon else inactiveIcon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier
+                .size(21.dp)
+                .graphicsLayer {
+                    val scale = 0.94f + 0.10f * closeness
+                    scaleX = scale
+                    scaleY = scale
+                }
         )
     }
 }
@@ -357,54 +557,3 @@ private fun DateWeatherHeader(
     }
 }
 
-@Composable
-private fun TabLabel(
-    label: String,
-    isSelected: Boolean,
-    showFocusEffects: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    // Focus visuals come from the focus state directly: the clickable interaction source is
-    // not a reliable focus signal when focus is moved programmatically onto the bar.
-    var isFocused by remember { mutableStateOf(false) }
-    val focused = isFocused && showFocusEffects
-    val textColor by animateColorAsState(
-        targetValue = when {
-            focused -> MaterialTheme.colorScheme.primary
-            isSelected -> MaterialTheme.colorScheme.onSurface
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "tab_text"
-    )
-    val pillShape = RoundedCornerShape(12.dp)
-
-    Text(
-        text = label,
-        fontSize = 18.sp,
-        fontWeight = if (isSelected || focused) FontWeight.Bold else FontWeight.Medium,
-        color = textColor,
-        modifier = Modifier
-            .clip(pillShape)
-            .background(
-                if (focused) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                else Color.Transparent
-            )
-            .then(
-                if (focused) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, pillShape)
-                } else {
-                    Modifier
-                }
-            )
-            .onFocusChanged { isFocused = it.isFocused }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .testTag(testTag)
-    )
-}
