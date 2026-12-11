@@ -11,6 +11,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,6 +47,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -274,4 +283,46 @@ fun Modifier.flatGridDownNextRowFallback(
             false
         }
     }
+}
+
+/**
+ * Applies equal horizontal padding on both sides equal to the larger of the left and right
+ * safe-drawing (display cutout + system bars) horizontal insets. Keeping start/end padding
+ * identical prevents an asymmetric camera cutout or landscape navigation bar from pushing
+ * centered launcher content off the physical centerline.
+ *
+ * When [includeVerticalCutout] is true, any top/bottom display cutout depth not already covered
+ * by status/navigation bars is also padded cleanly.
+ */
+fun Modifier.symmetricSafeDrawingCutoutPadding(
+    includeVerticalCutout: Boolean = true
+): Modifier = composed {
+    val layoutDirection = LocalLayoutDirection.current
+    val horizontalSafePadding = WindowInsets.displayCutout
+        .union(WindowInsets.systemBars)
+        .asPaddingValues()
+    val horizontalInset = maxOf(
+        horizontalSafePadding.calculateLeftPadding(layoutDirection),
+        horizontalSafePadding.calculateRightPadding(layoutDirection)
+    )
+
+    val topInset: Dp
+    val bottomInset: Dp
+    if (includeVerticalCutout) {
+        val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        topInset = (cutoutPadding.calculateTopPadding() - statusTop).coerceAtLeast(0.dp)
+        bottomInset = (cutoutPadding.calculateBottomPadding() - navBottom).coerceAtLeast(0.dp)
+    } else {
+        topInset = 0.dp
+        bottomInset = 0.dp
+    }
+
+    this.padding(
+        start = horizontalInset,
+        top = topInset,
+        end = horizontalInset,
+        bottom = bottomInset
+    )
 }

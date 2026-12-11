@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -167,6 +166,7 @@ import com.example.ui.components.TopNavBar
 import com.example.ui.components.WidgetActionsDialog
 import com.example.ui.components.WidgetPickerModal
 import com.example.ui.components.WidgetsPage
+import com.example.ui.components.symmetricSafeDrawingCutoutPadding
 import com.example.ui.components.buildAppBannerImageRequest
 import com.example.ui.components.buildAppIconImageRequest
 import com.example.ui.components.buildPosterImageRequest
@@ -824,7 +824,11 @@ fun DashboardScreen(
                     // In the compact landscape game row the cutout inset is handled inside
                     // the row, so the row can draw the previous poster underneath the camera.
                     .then(
-                        if (isCompactLandscape) Modifier else Modifier.displayCutoutPadding()
+                        if (isCompactLandscape) {
+                            Modifier
+                        } else {
+                            Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                        }
                     )
             ) {
                 // Top Navigation Bar (+ Icon Left, Expressive Capsule Center, Settings Gear Right)
@@ -865,7 +869,13 @@ fun DashboardScreen(
                             topBarBottomPx =
                                 coordinates.positionInRoot().y + coordinates.size.height
                         }
-                        .then(if (isCompactLandscape) Modifier.displayCutoutPadding() else Modifier)
+                        .then(
+                            if (isCompactLandscape) {
+                                Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                            } else {
+                                Modifier
+                            }
+                        )
                 )
 
                 // Optional Search Bar
@@ -874,7 +884,11 @@ fun DashboardScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
-                                if (isCompactLandscape) Modifier.displayCutoutPadding() else Modifier
+                                if (isCompactLandscape) {
+                                    Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                                } else {
+                                    Modifier
+                                }
                             )
                             .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -937,7 +951,12 @@ fun DashboardScreen(
                                             runCatching { navFirstFocusRequester.requestFocus() }
                                         },
                                         listState = widgetsListState,
-                                        gridState = widgetsGridState
+                                        gridState = widgetsGridState,
+                                        modifier = if (isCompactLandscape) {
+                                            Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                                        } else {
+                                            Modifier
+                                        }
                                     )
                                 }
                             } else if (page == 2) {
@@ -998,7 +1017,7 @@ fun DashboardScreen(
                                                     .verticalScroll(rememberScrollState())
                                                     .then(
                                                         if (isCompactLandscape) {
-                                                            Modifier.displayCutoutPadding()
+                                                            Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                                                         } else {
                                                             Modifier
                                                         }
@@ -1048,6 +1067,13 @@ fun DashboardScreen(
                                         hostState = gamesSnackbarHostState,
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
+                                            .then(
+                                                if (isCompactLandscape) {
+                                                    Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                             .navigationBarsPadding()
                                             .padding(horizontal = 16.dp, vertical = 12.dp)
                                             .testTag("games_refresh_snackbar")
@@ -1060,7 +1086,11 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .then(
-                                            if (isCompactLandscape) Modifier.displayCutoutPadding() else Modifier
+                                            if (isCompactLandscape) {
+                                                Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                                            } else {
+                                                Modifier
+                                            }
                                         )
                                         .focusGroup()
                                         .focusProperties {
