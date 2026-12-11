@@ -641,6 +641,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         widgetStore.saveWidgets(mutable)
     }
 
+    fun updatePlacedWidgetHeight(appWidgetId: Int, heightDp: Int?) {
+        val current = _placedWidgets.value
+        val index = current.indexOfFirst { it.appWidgetId == appWidgetId }
+        if (index < 0) return
+        val target = current[index]
+        if (target.customHeightDp == heightDp) return
+        val mutable = current.toMutableList()
+        mutable[index] = target.copy(customHeightDp = heightDp)
+        _placedWidgets.value = mutable
+        widgetStore.saveWidgets(mutable)
+    }
+
     fun isAnyMenuOrModalOpen(): Boolean =
         _showAddModal.value ||
         _showSettingsModal.value ||

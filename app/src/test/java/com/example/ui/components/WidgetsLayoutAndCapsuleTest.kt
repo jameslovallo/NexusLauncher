@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -17,9 +18,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.service.PlacedWidget
 import com.example.data.service.WidgetCapabilities
+import com.example.data.service.WidgetStore
+import com.example.data.service.canResizeWidgetVertically
 import com.example.data.service.resolveGridSquareWidgetSize
+import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
 import com.example.data.service.resolveWidgetSquareCellSize
 import com.example.ui.viewmodel.MainLibraryTab
@@ -266,5 +271,171 @@ class WidgetsLayoutAndCapsuleTest {
         // Clicking games icon selects GAMES
         composeRule.onNodeWithTag("tab_games").performClick()
         assertEquals(MainLibraryTab.GAMES, selectedTab)
+    }
+
+    @Test
+    fun `host view enforces zero padding and corner radius matches Material widget background radius`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val hostView = NexusAppWidgetHostView(context)
+        hostView.setPadding(24, 24, 24, 24)
+        assertEquals(0, hostView.paddingLeft)
+        assertEquals(0, hostView.paddingTop)
+        assertEquals(0, hostView.paddingRight)
+        assertEquals(0, hostView.paddingBottom)
+
+        hostView.setPaddingRelative(16, 16, 16, 16)
+        assertEquals(0, hostView.paddingStart)
+        assertEquals(0, hostView.paddingEnd)
+
+        val info = AppWidgetProviderInfo().apply {
+            provider = android.content.ComponentName("com.example", "com.example.Widget")
+        }
+        hostView.setAppWidget(42, info)
+        assertEquals(0, hostView.paddingLeft)
+        assertEquals(0, hostView.paddingTop)
+        assertEquals(0, hostView.paddingRight)
+        assertEquals(0, hostView.paddingBottom)
+
+        val radius = resolveWidgetCornerRadius(context, context.resources.displayMetrics.density)
+        assertTrue("Expected Material widget corner radius >= 16dp, got $radius", radius.value >= 16f)
+    }
+
+    @Test
+    fun `widget store persists customHeightDp and vertical resize clamps to capabilities`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("widget_store_resize_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = WidgetStore(prefs)
+
+        val saved = listOf(
+            PlacedWidget(11, "com.a", "ClsA", "Calendar", customHeightDp = 280),
+            PlacedWidget(12, "com.b", "ClsB", "Clock", customHeightDp = null)
+        )
+        store.saveWidgets(saved)
+        val loaded = store.loadWidgets()
+        assertEquals(2, loaded.size)
+        assertEquals(280, loaded[0].customHeightDp)
+        assertEquals(null, loaded[1].customHeightDp)
+
+        val vertCaps = WidgetCapabilities(
+            minWidthDp = 200.dp,
+            minHeightDp = 120.dp,
+            minResizeHeightDp = 100.dp,
+            maxResizeHeightDp = 320.dp,
+            resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+        )
+        assertTrue(canResizeWidgetVertically(vertCaps))
+        assertEquals(320f, resolvePhoneWidgetSize(vertCaps, 380.dp, customHeightDp = 500).targetHeightDp.value, 0.5f)
+        assertEquals(100f, resolvePhoneWidgetSize(vertCaps, 380.dp, customHeightDp = 40).targetHeightDp.value, 0.5f)
+        assertEquals(220f, resolvePhoneWidgetSize(vertCaps, 380.dp, customHeightDp = 220).targetHeightDp.value, 0.5f)
+
+        val horizOnlyCaps = WidgetCapabilities(
+            minWidthDp = 200.dp,
+            minHeightDp = 140.dp,
+            resizeMode = AppWidgetProviderInfo.RESIZE_HORIZONTAL
+        )
+        assertFalse(canResizeWidgetVertically(horizOnlyCaps))
+        assertEquals(140f, resolvePhoneWidgetSize(horizOnlyCaps, 380.dp, customHeightDp = 300).targetHeightDp.value, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `vertical resize mode adjusts widget height via step controls reset and done`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 250.dp,
+                minHeightDp = 140.dp,
+                minResizeHeightDp = 80.dp,
+                maxResizeHeightDp = 400.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        var widgets by mutableStateOf(
+            listOf(PlacedWidget(101, "com.example.w1", "WidgetOne", "Tasks", customHeightDp = 180))
+        )
+        var resizingId by mutableStateOf<Int?>(101)
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    resizingWidgetId = resizingId,
+                    onAddWidgetClick = {},
+                    onWidgetLongClick = {},
+                    onResizeWidget = { id, heightDp ->
+                        widgets = widgets.map {
+                            if (it.appWidgetId == id) it.copy(customHeightDp = heightDp) else it
+                        }
+                    },
+                    onFinishResizing = { resizingId = null },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_resize_handle_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_controls_bar").assertIsDisplayed()
+
+        val initialBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        assertEquals(180f, initialBounds.bottom.value - initialBounds.top.value, 1.5f)
+
+        composeRule.onNodeWithTag("widget_resize_taller").performClick()
+        composeRule.waitForIdle()
+        assertEquals(216, widgets.first().customHeightDp)
+        val tallerBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        assertEquals(216f, tallerBounds.bottom.value - tallerBounds.top.value, 1.5f)
+
+        composeRule.onNodeWithTag("widget_resize_shorter").performClick()
+        composeRule.waitForIdle()
+        assertEquals(180, widgets.first().customHeightDp)
+
+        composeRule.onNodeWithTag("widget_resize_reset").performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, widgets.first().customHeightDp)
+
+        composeRule.onNodeWithTag("widget_resize_done").performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, resizingId)
+        composeRule.onNodeWithTag("widget_resize_controls_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun `widget actions dialog shows resize vertically only when supported`() {
+        var clickedResize = false
+        var showResizable by mutableStateOf(true)
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetActionsDialog(
+                    widget = sampleWidgets.first(),
+                    canMoveEarlier = false,
+                    canMoveLater = true,
+                    canResizeVertically = showResizable,
+                    isReconfigurable = false,
+                    onMoveEarlier = {},
+                    onMoveLater = {},
+                    onResizeVertically = { clickedResize = true },
+                    onReconfigure = {},
+                    onRemove = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_action_resize").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_action_resize").performClick()
+        assertTrue(clickedResize)
+
+        composeRule.runOnIdle { showResizable = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_resize").assertDoesNotExist()
     }
 }

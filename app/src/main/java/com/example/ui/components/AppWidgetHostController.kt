@@ -22,7 +22,31 @@ import androidx.core.view.children
  * while letting match_parent resizable widgets fill corner-to-corner.
  */
 class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
+    internal var lastUpdatedWidthDp: Int = -1
+    internal var lastUpdatedHeightDp: Int = -1
     var onWidgetLongPress: (() -> Unit)? = null
+
+    init {
+        clipChildren = true
+        clipToPadding = true
+        super.setPadding(0, 0, 0, 0)
+    }
+
+    override fun setAppWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
+        lastUpdatedWidthDp = -1
+        lastUpdatedHeightDp = -1
+        super.setAppWidget(appWidgetId, info)
+        super.setPadding(0, 0, 0, 0)
+    }
+
+    override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        // Ignore Android's default host widget padding so Material widgets fill corner-to-corner.
+        super.setPadding(0, 0, 0, 0)
+    }
+
+    override fun setPaddingRelative(start: Int, top: Int, end: Int, bottom: Int) {
+        super.setPaddingRelative(0, 0, 0, 0)
+    }
 
     private var hasPerformedLongPress = false
     private var downX = 0f
@@ -215,6 +239,11 @@ class AppWidgetHostController private constructor(
     fun updateWidgetViewSize(view: AppWidgetHostView, widthDp: Int, heightDp: Int) {
         val w = widthDp.coerceAtLeast(48)
         val h = heightDp.coerceAtLeast(48)
+        if (view is NexusAppWidgetHostView) {
+            if (view.lastUpdatedWidthDp == w && view.lastUpdatedHeightDp == h) return
+            view.lastUpdatedWidthDp = w
+            view.lastUpdatedHeightDp = h
+        }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 view.updateAppWidgetSize(Bundle(), listOf(SizeF(w.toFloat(), h.toFloat())))

@@ -144,6 +144,8 @@ import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import com.example.data.service.IconPackOverridesStore
 import com.example.data.service.PlacedWidget
+import com.example.data.service.WidgetCapabilities
+import com.example.data.service.canResizeWidgetVertically
 import com.example.ui.components.AddContentModal
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.AppTextRow
@@ -278,6 +280,14 @@ fun DashboardScreen(
     val placedWidgets by viewModel.placedWidgets.collectAsStateWithLifecycle()
     val showWidgetPicker by viewModel.showWidgetPicker.collectAsStateWithLifecycle()
     var widgetActionTarget by remember { mutableStateOf<PlacedWidget?>(null) }
+    var resizingWidgetId by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(currentTab, placedWidgets) {
+        if (currentTab != MainLibraryTab.WIDGETS ||
+            (resizingWidgetId != null && placedWidgets.none { it.appWidgetId == resizingWidgetId })
+        ) {
+            resizingWidgetId = null
+        }
+    }
     val favoriteActionItem by viewModel.favoriteActionItem.collectAsStateWithLifecycle()
     val showFavoritesEditor by viewModel.showFavoritesEditor.collectAsStateWithLifecycle()
     val foldersList by viewModel.foldersList.collectAsStateWithLifecycle()
@@ -945,8 +955,13 @@ fun DashboardScreen(
                                         showFocusEffects = showFocusEffects && !navBarFocused,
                                         focusEnabled = widgetsCanFocus,
                                         firstItemFocusRequester = widgetsFirstFocusRequester,
+                                        resizingWidgetId = resizingWidgetId,
                                         onAddWidgetClick = { viewModel.openWidgetPicker() },
                                         onWidgetLongClick = { widget -> widgetActionTarget = widget },
+                                        onResizeWidget = { appWidgetId, heightDp ->
+                                            viewModel.updatePlacedWidgetHeight(appWidgetId, heightDp)
+                                        },
+                                        onFinishResizing = { resizingWidgetId = null },
                                         onNavigateUpToNav = {
                                             runCatching { navFirstFocusRequester.requestFocus() }
                                         },
@@ -1437,15 +1452,20 @@ fun DashboardScreen(
             // Widget Long-Press Actions Dialog
             widgetActionTarget?.let { target ->
                 val context = LocalContext.current
+                val density = LocalDensity.current
                 val hostController = remember(context) { AppWidgetHostController.get(context) }
                 val info = remember(target.appWidgetId, hostController) {
                     hostController.getAppWidgetInfoSafe(target.appWidgetId)
+                }
+                val caps = remember(info, density.density) {
+                    info?.let { WidgetCapabilities.fromProviderInfo(it, density.density) }
                 }
                 val idx = placedWidgets.indexOfFirst { it.appWidgetId == target.appWidgetId }
                 WidgetActionsDialog(
                     widget = target,
                     canMoveEarlier = idx > 0,
                     canMoveLater = idx in 0 until placedWidgets.lastIndex,
+                    canResizeVertically = canResizeWidgetVertically(caps),
                     isReconfigurable = info != null && hostController.isReconfigurable(info),
                     onMoveEarlier = {
                         viewModel.movePlacedWidget(target.appWidgetId, -1)
@@ -1453,6 +1473,10 @@ fun DashboardScreen(
                     },
                     onMoveLater = {
                         viewModel.movePlacedWidget(target.appWidgetId, 1)
+                        widgetActionTarget = null
+                    },
+                    onResizeVertically = {
+                        resizingWidgetId = target.appWidgetId
                         widgetActionTarget = null
                     },
                     onReconfigure = {
@@ -1463,6 +1487,9 @@ fun DashboardScreen(
                         }
                     },
                     onRemove = {
+                        if (resizingWidgetId == target.appWidgetId) {
+                            resizingWidgetId = null
+                        }
                         hostController.deleteAppWidgetIdSafe(target.appWidgetId)
                         viewModel.removePlacedWidget(target.appWidgetId)
                         widgetActionTarget = null
