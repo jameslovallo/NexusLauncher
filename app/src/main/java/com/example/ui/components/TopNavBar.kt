@@ -46,7 +46,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -260,15 +259,10 @@ private fun ExpressiveCapsuleTabs(
 
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.22f),
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         modifier = Modifier
             .height(capsuleHeight)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                shape = CircleShape
-            )
             .clip(CircleShape)
             .testTag("nav_capsule_switcher")
     ) {
@@ -373,12 +367,10 @@ private fun CapsuleTabButton(
     val closeness by remember(index, resolvedProgress) {
         derivedStateOf { (1f - abs(resolvedProgress() - index)).coerceIn(0f, 1f) }
     }
-    val selectedTint = MaterialTheme.colorScheme.onSurface
-    val unselectedTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
     val iconTint = if (focused) {
         MaterialTheme.colorScheme.primary
     } else {
-        lerp(unselectedTint, selectedTint, closeness)
+        MaterialTheme.colorScheme.onSurface
     }
 
     Box(
