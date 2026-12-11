@@ -260,13 +260,13 @@ private fun ExpressiveCapsuleTabs(
 
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-        tonalElevation = 3.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.22f),
+        tonalElevation = 0.dp,
         modifier = Modifier
             .height(capsuleHeight)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
                 shape = CircleShape
             )
             .clip(CircleShape)
@@ -303,7 +303,7 @@ private fun ExpressiveCapsuleTabs(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f))
                         .testTag("nav_capsule_indicator")
                 )
             }
@@ -373,8 +373,8 @@ private fun CapsuleTabButton(
     val closeness by remember(index, resolvedProgress) {
         derivedStateOf { (1f - abs(resolvedProgress() - index)).coerceIn(0f, 1f) }
     }
-    val selectedTint = MaterialTheme.colorScheme.onSecondaryContainer
-    val unselectedTint = MaterialTheme.colorScheme.onSurfaceVariant
+    val selectedTint = MaterialTheme.colorScheme.onSurface
+    val unselectedTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
     val iconTint = if (focused) {
         MaterialTheme.colorScheme.primary
     } else {
