@@ -247,12 +247,18 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.onNodeWithText("Games").assertDoesNotExist()
         composeRule.onNodeWithText("Widgets").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("nav_capsule_switcher").assertIsDisplayed()
+        val capsuleBounds = composeRule.onNodeWithTag("nav_capsule_switcher").getUnclippedBoundsInRoot()
+        val capsuleHeight = capsuleBounds.bottom.value - capsuleBounds.top.value
+        assertEquals(36f, capsuleHeight, 0.5f)
+
         val widgetsBounds = composeRule.onNodeWithTag("tab_widgets").getUnclippedBoundsInRoot()
         val appsBounds = composeRule.onNodeWithTag("tab_apps").getUnclippedBoundsInRoot()
         val gamesBounds = composeRule.onNodeWithTag("tab_games").getUnclippedBoundsInRoot()
         assertTrue(widgetsBounds.left < appsBounds.left)
         assertTrue(appsBounds.left < gamesBounds.left)
+        assertTrue(widgetsBounds.bottom.value - widgetsBounds.top.value >= 48f - 0.5f)
+        assertTrue(appsBounds.bottom.value - appsBounds.top.value >= 48f - 0.5f)
+        assertTrue(gamesBounds.bottom.value - gamesBounds.top.value >= 48f - 0.5f)
 
         val pillAtApps = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
         assertEquals(
@@ -260,6 +266,12 @@ class WidgetsLayoutAndCapsuleTest {
             (pillAtApps.left.value + pillAtApps.right.value) / 2f,
             1.5f
         )
+        assertEquals(
+            (capsuleBounds.top.value + capsuleBounds.bottom.value) / 2f,
+            (pillAtApps.top.value + pillAtApps.bottom.value) / 2f,
+            1f
+        )
+        assertEquals(30f, pillAtApps.bottom.value - pillAtApps.top.value, 0.5f)
 
         // Mid-swipe halfway between Widgets (0) and Apps (1)
         composeRule.runOnIdle { pagerProgress = 0.5f }

@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.service.TemperatureUnit
@@ -289,8 +290,11 @@ private fun ExpressiveCapsuleTabs(
     }
 
     val slotWidth = 50.dp
-    val capsulePadding = 4.dp
-    val capsuleHeight = 48.dp
+    val capsulePadding = 3.dp
+    val capsuleHeight = 36.dp
+    val indicatorHeight = capsuleHeight - capsulePadding * 2
+    val touchTargetHeight = 48.dp
+    val capsuleWidth = slotWidth * MainLibraryTab.entries.size + capsulePadding * 2
     val density = LocalDensity.current
     val slotWidthPx = with(density) { slotWidth.toPx() }
 
@@ -325,103 +329,117 @@ private fun ExpressiveCapsuleTabs(
         opaqueScrollColor
     }).copy(alpha = if (supportsDarkText) 0.82f else 0.70f)
 
-    Surface(
-        shape = CircleShape,
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
+    Box(
         modifier = Modifier
-            .height(capsuleHeight)
-            .clip(CircleShape)
-            .drawBehind {
-                val opaqueFraction = (capsuleOpaqueFraction?.invoke()
-                    ?: resolveCapsuleOpaqueFraction(resolvedProgress())).coerceIn(0f, 1f)
-                drawRect(
-                    resolveCapsuleBackgroundColor(
-                        favoritesTransparentColor = favoritesTransparentColor,
-                        opaqueScrollColor = opaqueScrollColor,
-                        opaqueFraction = opaqueFraction
-                    )
-                )
-            }
-            .testTag("nav_capsule_switcher")
+            .width(capsuleWidth)
+            .height(touchTargetHeight),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
+        Surface(
+            shape = CircleShape,
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
             modifier = Modifier
-                .padding(capsulePadding)
-                .width(slotWidth * MainLibraryTab.entries.size)
-                .fillMaxHeight()
+                .width(capsuleWidth)
+                .height(capsuleHeight)
+                .clip(CircleShape)
+                .drawBehind {
+                    val opaqueFraction = (capsuleOpaqueFraction?.invoke()
+                        ?: resolveCapsuleOpaqueFraction(resolvedProgress())).coerceIn(0f, 1f)
+                    drawRect(
+                        resolveCapsuleBackgroundColor(
+                            favoritesTransparentColor = favoritesTransparentColor,
+                            opaqueScrollColor = opaqueScrollColor,
+                            opaqueFraction = opaqueFraction
+                        )
+                    )
+                }
+                .testTag("nav_capsule_switcher")
         ) {
-            // Sliding M3 Expressive capsule indicator inside recessed tonal track
             Box(
                 modifier = Modifier
+                    .padding(capsulePadding)
+                    .width(slotWidth * MainLibraryTab.entries.size)
                     .fillMaxHeight()
-                    .layout { measurable, constraints ->
-                        val p = resolvedProgress()
-                        val frac = p - floor(p)
-                        val midTransition = 1f - abs(frac - 0.5f) * 2f
-                        val extraWidthPx = (8.dp * midTransition).roundToPx()
-                        val verticalTrimPx = (2.dp * midTransition).roundToPx()
-                        val pillW = (slotWidthPx.roundToInt() + extraWidthPx).coerceAtLeast(1)
-                        val pillH = (constraints.maxHeight - verticalTrimPx).coerceAtLeast(1)
-                        val placeable = measurable.measure(Constraints.fixed(pillW, pillH))
-                        val x = (p * slotWidthPx - extraWidthPx / 2f).roundToInt()
-                        val y = (constraints.maxHeight - pillH) / 2
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            placeable.placeRelative(x, y)
-                        }
-                    }
             ) {
+                // Sliding M3 Expressive capsule indicator inside recessed tonal track
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(indicatorFillColor, CircleShape)
-                        .testTag("nav_capsule_indicator")
-                )
+                        .layout { measurable, constraints ->
+                            val p = resolvedProgress()
+                            val frac = p - floor(p)
+                            val midTransition = 1f - abs(frac - 0.5f) * 2f
+                            val extraWidthPx = (8.dp * midTransition).roundToPx()
+                            val verticalTrimPx = (2.dp * midTransition).roundToPx()
+                            val pillW = (slotWidthPx.roundToInt() + extraWidthPx).coerceAtLeast(1)
+                            val pillH = (constraints.maxHeight - verticalTrimPx).coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(pillW, pillH))
+                            val x = (p * slotWidthPx - extraWidthPx / 2f).roundToInt()
+                            val y = (constraints.maxHeight - pillH) / 2
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.placeRelative(x, y)
+                            }
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(indicatorFillColor, CircleShape)
+                            .testTag("nav_capsule_indicator")
+                    )
+                }
             }
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CapsuleTabButton(
-                    index = MainLibraryTab.WIDGETS.ordinal,
-                    resolvedProgress = resolvedProgress,
-                    activeIcon = ViewGridPlusRoundedIcon,
-                    inactiveIcon = ViewGridPlusOutlineRoundedIcon,
-                    contentDescription = "Widgets",
-                    isSelected = currentTab == MainLibraryTab.WIDGETS,
-                    showFocusEffects = showFocusEffects,
-                    onClick = { onTabSelected(MainLibraryTab.WIDGETS) },
-                    testTag = "tab_widgets",
-                    modifier = Modifier.width(slotWidth).fillMaxHeight()
-                )
-                CapsuleTabButton(
-                    index = MainLibraryTab.APPS.ordinal,
-                    resolvedProgress = resolvedProgress,
-                    activeIcon = ListBoxIcon,
-                    inactiveIcon = ListBoxOutlineIcon,
-                    contentDescription = "Apps",
-                    isSelected = currentTab == MainLibraryTab.APPS,
-                    showFocusEffects = showFocusEffects,
-                    onClick = { onTabSelected(MainLibraryTab.APPS) },
-                    testTag = "tab_apps",
-                    modifier = Modifier.width(slotWidth).fillMaxHeight()
-                )
-                CapsuleTabButton(
-                    index = MainLibraryTab.GAMES.ordinal,
-                    resolvedProgress = resolvedProgress,
-                    activeIcon = GamepadCircleIcon,
-                    inactiveIcon = GamepadCircleOutlineIcon,
-                    contentDescription = "Games",
-                    isSelected = currentTab == MainLibraryTab.GAMES,
-                    showFocusEffects = showFocusEffects,
-                    onClick = { onTabSelected(MainLibraryTab.GAMES) },
-                    testTag = "tab_games",
-                    modifier = Modifier.width(slotWidth).fillMaxHeight()
-                )
-            }
+        Row(
+            modifier = Modifier
+                .width(capsuleWidth)
+                .height(touchTargetHeight)
+                .padding(horizontal = capsulePadding),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CapsuleTabButton(
+                index = MainLibraryTab.WIDGETS.ordinal,
+                resolvedProgress = resolvedProgress,
+                activeIcon = ViewGridPlusRoundedIcon,
+                inactiveIcon = ViewGridPlusOutlineRoundedIcon,
+                contentDescription = "Widgets",
+                isSelected = currentTab == MainLibraryTab.WIDGETS,
+                showFocusEffects = showFocusEffects,
+                focusRingHeight = indicatorHeight,
+                onClick = { onTabSelected(MainLibraryTab.WIDGETS) },
+                testTag = "tab_widgets",
+                modifier = Modifier.width(slotWidth).fillMaxHeight()
+            )
+            CapsuleTabButton(
+                index = MainLibraryTab.APPS.ordinal,
+                resolvedProgress = resolvedProgress,
+                activeIcon = ListBoxIcon,
+                inactiveIcon = ListBoxOutlineIcon,
+                contentDescription = "Apps",
+                isSelected = currentTab == MainLibraryTab.APPS,
+                showFocusEffects = showFocusEffects,
+                focusRingHeight = indicatorHeight,
+                onClick = { onTabSelected(MainLibraryTab.APPS) },
+                testTag = "tab_apps",
+                modifier = Modifier.width(slotWidth).fillMaxHeight()
+            )
+            CapsuleTabButton(
+                index = MainLibraryTab.GAMES.ordinal,
+                resolvedProgress = resolvedProgress,
+                activeIcon = GamepadCircleIcon,
+                inactiveIcon = GamepadCircleOutlineIcon,
+                contentDescription = "Games",
+                isSelected = currentTab == MainLibraryTab.GAMES,
+                showFocusEffects = showFocusEffects,
+                focusRingHeight = indicatorHeight,
+                onClick = { onTabSelected(MainLibraryTab.GAMES) },
+                testTag = "tab_games",
+                modifier = Modifier.width(slotWidth).fillMaxHeight()
+            )
         }
     }
 }
@@ -467,6 +485,7 @@ private fun CapsuleTabButton(
     contentDescription: String,
     isSelected: Boolean,
     showFocusEffects: Boolean,
+    focusRingHeight: Dp,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
@@ -490,14 +509,6 @@ private fun CapsuleTabButton(
 
     Box(
         modifier = modifier
-            .clip(CircleShape)
-            .then(
-                if (focused) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                } else {
-                    Modifier
-                }
-            )
             .onFocusChanged { isFocused = it.isFocused }
             .semantics {
                 selected = isSelected
@@ -511,18 +522,33 @@ private fun CapsuleTabButton(
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = if (closeness >= 0.5f) activeIcon else inactiveIcon,
-            contentDescription = contentDescription,
-            tint = iconTint,
+        Box(
             modifier = Modifier
-                .size(21.dp)
-                .graphicsLayer {
-                    val scale = 0.94f + 0.10f * closeness
-                    scaleX = scale
-                    scaleY = scale
-                }
-        )
+                .fillMaxWidth()
+                .height(focusRingHeight)
+                .clip(CircleShape)
+                .then(
+                    if (focused) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (closeness >= 0.5f) activeIcon else inactiveIcon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier
+                    .size(21.dp)
+                    .graphicsLayer {
+                        val scale = 0.94f + 0.10f * closeness
+                        scaleX = scale
+                        scaleY = scale
+                    }
+            )
+        }
     }
 }
 
