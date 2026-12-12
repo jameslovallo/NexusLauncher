@@ -164,6 +164,9 @@ fun WidgetsPage(
     onNavigateUpToNav: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     gridState: LazyGridState = rememberLazyGridState(),
+    // Height of the floating top bar. Added to the scroll content padding so the resting
+    // layout stays below the bar while rows can still scroll behind it.
+    topContentInset: Dp = 0.dp,
     capabilitiesProvider: ((PlacedWidget) -> WidgetCapabilities?)? = null,
     widgetContentSlot: (@Composable (PlacedWidget, WidgetSizingSpec) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -215,7 +218,7 @@ fun WidgetsPage(
                 onNavigateUpToNav = onNavigateUpToNav,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = navigationBarInset)
+                    .padding(top = topContentInset, bottom = navigationBarInset)
             )
             return@BoxWithConstraints
         }
@@ -231,7 +234,7 @@ fun WidgetsPage(
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,
-                    top = 12.dp,
+                    top = 12.dp + topContentInset,
                     bottom = 36.dp + navigationBarInset
                 ),
                 modifier = Modifier
@@ -407,7 +410,7 @@ fun WidgetsPage(
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,
-                    top = 12.dp,
+                    top = 12.dp + topContentInset,
                     bottom = 36.dp + navigationBarInset
                 ),
                 verticalArrangement = Arrangement.spacedBy(WIDGET_GRID_SPACING),

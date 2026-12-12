@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -107,7 +108,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -132,6 +133,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -735,10 +737,33 @@ fun DashboardScreen(
     val appsScrimColor = MaterialTheme.colorScheme.background
     val gamesScrimColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
-    // Bottom edge of the top bar in root coordinates. The Apps list fades its background in
-    // behind the bar, and that fade has to start at the very top of the screen so the
-    // status-bar strip joins the bar instead of showing the wallpaper above it.
+    // Bottom edge of the top bar in root coordinates. The bar's gradient backdrop is painted
+    // from the very top of the screen down to this edge, so the status-bar strip joins the bar
+    // instead of showing the wallpaper above it.
     var topBarBottomPx by remember { mutableStateOf(0f) }
+
+    // The content now draws full screen and scrolls beneath the top bar, so each scrollable
+    // view adds this inset to its top content padding. That keeps the resting layout exactly
+    // where it was before (below the status bar and bar) while allowing rows to pass behind
+    // the bar once the user scrolls. The bar (and the optional search field) report their
+    // combined bottom edge here, so the inset follows the bar when search is open.
+    val density = LocalDensity.current
+    val defaultContentTopInsetPx = with(density) {
+        (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp).toPx()
+    }
+    var contentTopInsetPx by remember(defaultContentTopInsetPx) {
+        mutableStateOf(defaultContentTopInsetPx)
+    }
+    val contentTopInset = with(density) { contentTopInsetPx.toDp() }
+
+    // A view's backdrop fades in as its content scrolls behind the bar. A non-zero first item
+    // means the list has already scrolled past a full item, so the backdrop is fully opaque.
+    fun scrollReveal(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int): Float {
+        if (firstVisibleItemIndex > 0) return 1f
+        val barHeight = topBarBottomPx
+        if (barHeight <= 0f) return if (firstVisibleItemScrollOffset > 0) 1f else 0f
+        return (firstVisibleItemScrollOffset / barHeight).coerceIn(0f, 1f)
+    }
 
     val isGamesInView by remember {
         derivedStateOf {
@@ -811,88 +836,71 @@ fun DashboardScreen(
                         if (darkAmount > 0f) {
                             drawRect(gamesScrimColor.copy(alpha = darkAmount))
                         }
-                        // As the app list scrolls in, fade the same surface the Games screen
-                        // uses behind the top bar. Painting from y = 0 keeps the status-bar
-                        // strip the same color instead of leaving the wallpaper visible.
-                        if (currentTab == MainLibraryTab.APPS) {
-                            val reveal = (
-                                appsPagerState.currentPage +
-                                    appsPagerState.currentPageOffsetFraction
-                                ).coerceIn(0f, 1f)
-                            if (reveal > 0f && topBarBottomPx > 0f) {
-                                clipRect(right = size.width, bottom = topBarBottomPx) {
-                                    drawRect(gamesScrimColor.copy(alpha = reveal))
-                                }
-                            }
-                        }
                     }
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    // In the compact landscape game row the cutout inset is handled inside
-                    // the row, so the row can draw the previous poster underneath the camera.
-                    .then(
-                        if (isCompactLandscape) {
-                            Modifier
-                        } else {
-                            Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
-                        }
-                    )
-            ) {
-                // Top Navigation Bar (+ Icon Left, Expressive Capsule Center, Settings Gear Right)
-                TopNavBar(
-                    currentTab = currentTab,
-                    pagerProgress = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-                    alignEnd = isCompactLandscape,
-                    // On compact landscape the favorites clock/date block is hidden, so the
-                    // date and conditions live in the bar itself. They stay there for all
-                    // tabs so switching tabs never makes them pop in or out.
-                    showDateWeather = isCompactLandscape,
-                    weatherEnabled = weatherEnabled,
-                    weather = weatherInfo,
-                    temperatureUnit = temperatureUnit,
-                    showFocusEffects = showFocusEffects,
-                    onOpenCalendar = { viewModel.openCalendarApp() },
-                    onOpenWeather = { viewModel.openWeatherApp() },
-                    onTabSelected = { viewModel.setTab(it) },
-                    onOpenAddModal = { viewModel.openAddModal() },
-                    onOpenSettings = { viewModel.openSettingsModal() },
-                    firstItemFocusRequester = navFirstFocusRequester,
-                    onNavFocusChanged = { navBarFocused = it },
-                    onNavigateDown = {
-                        // Down from the bar returns to the first item of whichever library
-                        // view is on screen, so the bar never traps focus on any tab.
-                        val target = when {
-                            pagerState.settledPage == 0 -> widgetsFirstFocusRequester
-                            pagerState.settledPage == 2 -> gamesFirstFocusRequester
-                            appsPagerState.settledPage == 1 -> appsListFirstFocusRequester
-                            else -> favoritesFirstFocusRequester
-                        }
-                        runCatching { target.requestFocus() }
-                    },
+            Box(modifier = Modifier.fillMaxSize()) {
+                // The bar and optional search field float above the full-screen pager so
+                // content can scroll beneath them. zIndex keeps them on top even though the
+                // pager follows in source order and the gradient overlay sits between them.
+                Column(
                     modifier = Modifier
-                        // Measure where the bar ends so the Apps background fade can start at
-                        // the top of the screen and stop exactly at the bar's bottom edge.
-                        .onGloballyPositioned { coordinates ->
-                            topBarBottomPx =
-                                coordinates.positionInRoot().y + coordinates.size.height
-                        }
+                        .fillMaxWidth()
+                        .zIndex(1f)
+                        .statusBarsPadding()
+                        // In the compact landscape game row the cutout inset is handled inside
+                        // the row, so the row can draw the previous poster underneath the camera.
                         .then(
                             if (isCompactLandscape) {
-                                Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
-                            } else {
                                 Modifier
+                            } else {
+                                Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                             }
                         )
-                )
-
-                // Optional Search Bar
-                AnimatedVisibility(visible = showSearchBar || searchQuery.isNotEmpty()) {
-                    Row(
+                        // Measure the combined bar + search bottom so every scrollable view can
+                        // inset its top content padding to preserve the resting layout.
+                        .onGloballyPositioned { coordinates ->
+                            contentTopInsetPx =
+                                coordinates.positionInRoot().y + coordinates.size.height
+                        }
+                ) {
+                    // Top Navigation Bar (+ Icon Left, Expressive Capsule Center, Settings Gear Right)
+                    TopNavBar(
+                        currentTab = currentTab,
+                        pagerProgress = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                        alignEnd = isCompactLandscape,
+                        // On compact landscape the favorites clock/date block is hidden, so the
+                        // date and conditions live in the bar itself. They stay there for all
+                        // tabs so switching tabs never makes them pop in or out.
+                        showDateWeather = isCompactLandscape,
+                        weatherEnabled = weatherEnabled,
+                        weather = weatherInfo,
+                        temperatureUnit = temperatureUnit,
+                        showFocusEffects = showFocusEffects,
+                        onOpenCalendar = { viewModel.openCalendarApp() },
+                        onOpenWeather = { viewModel.openWeatherApp() },
+                        onTabSelected = { viewModel.setTab(it) },
+                        onOpenAddModal = { viewModel.openAddModal() },
+                        onOpenSettings = { viewModel.openSettingsModal() },
+                        firstItemFocusRequester = navFirstFocusRequester,
+                        onNavFocusChanged = { navBarFocused = it },
+                        onNavigateDown = {
+                            // Down from the bar returns to the first item of whichever library
+                            // view is on screen, so the bar never traps focus on any tab.
+                            val target = when {
+                                pagerState.settledPage == 0 -> widgetsFirstFocusRequester
+                                pagerState.settledPage == 2 -> gamesFirstFocusRequester
+                                appsPagerState.settledPage == 1 -> appsListFirstFocusRequester
+                                else -> favoritesFirstFocusRequester
+                            }
+                            runCatching { target.requestFocus() }
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
+                            // Measure where the bar ends so the gradient backdrop starts at the
+                            // top of the screen and stops exactly at the bar's bottom edge.
+                            .onGloballyPositioned { coordinates ->
+                                topBarBottomPx =
+                                    coordinates.positionInRoot().y + coordinates.size.height
+                            }
                             .then(
                                 if (isCompactLandscape) {
                                     Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
@@ -900,30 +908,46 @@ fun DashboardScreen(
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.setSearchQuery(it) },
-                            placeholder = {
-                                Text(if (currentTab == MainLibraryTab.GAMES) "Search games & cloud titles..." else "Search installed apps...")
-                            },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                    )
+
+                    // Optional Search Bar
+                    AnimatedVisibility(visible = showSearchBar || searchQuery.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (isCompactLandscape) {
+                                        Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                                    } else {
+                                        Modifier
                                     }
-                                }
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("search_text_input")
-                        )
+                                )
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { viewModel.setSearchQuery(it) },
+                                placeholder = {
+                                    Text(if (currentTab == MainLibraryTab.GAMES) "Search games & cloud titles..." else "Search installed apps...")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("search_text_input")
+                            )
+                        }
                     }
                 }
 
                 // Main Content Area: swipe horizontally between the Games grid and Apps list.
+                // It fills the whole window so rows can scroll behind the floating top bar.
                 CompositionLocalProvider(LocalBringIntoViewSpec provides NoOpBringIntoViewSpec) {
                     HorizontalPager(
                         state = pagerState,
@@ -933,8 +957,14 @@ fun DashboardScreen(
                         // revealing the Apps page; a drag above/below the row still switches.
                         userScrollEnabled = !disablePagerSwipeInCompactGames,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxSize()
+                            .then(
+                                if (isCompactLandscape) {
+                                    Modifier
+                                } else {
+                                    Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
+                                }
+                            )
                             .testTag("library_pager")
                     ) { page ->
                         CompositionLocalProvider(LocalBringIntoViewSpec provides ambientBringIntoViewSpec) {
@@ -967,6 +997,7 @@ fun DashboardScreen(
                                         },
                                         listState = widgetsListState,
                                         gridState = widgetsGridState,
+                                        topContentInset = contentTopInset,
                                         modifier = if (isCompactLandscape) {
                                             Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                                         } else {
@@ -982,6 +1013,15 @@ fun DashboardScreen(
                                 BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        // The compact landscape row keeps its original layout
+                                        // below the bar instead of scrolling behind it.
+                                        .then(
+                                            if (isCompactLandscape) {
+                                                Modifier.padding(top = contentTopInset)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         // Once this page holds focus the handoff is complete, so
                                         // the page that lost focus can stop accepting it.
                                         .onFocusChanged {
@@ -1043,7 +1083,11 @@ fun DashboardScreen(
                                                     searchQuery = searchQuery,
                                                     onAddClicked = { viewModel.openAddModal() },
                                                     focusEnabled = gamesCanFocus,
-                                                    modifier = Modifier.heightIn(min = pageMaxHeight)
+                                                    modifier = Modifier
+                                                        .heightIn(min = pageMaxHeight)
+                                                        .padding(
+                                                            top = if (isCompactLandscape) 0.dp else contentTopInset
+                                                        )
                                                 )
                                             }
                                         } else {
@@ -1064,6 +1108,7 @@ fun DashboardScreen(
                                                     rowState = gamesRowState,
                                                     compactLandscape = isCompactLandscape,
                                                     compactViewportHeight = pageMaxHeight,
+                                                    topContentInset = contentTopInset,
                                                     onSwipeToApps = {
                                                         scope.launch { pagerState.animateScrollToPage(MainLibraryTab.APPS.ordinal) }
                                                     },
@@ -1189,7 +1234,10 @@ fun DashboardScreen(
                                                                     }
                                                                 },
                                                                 onFocusFavorite = { app -> viewModel.setFocusedItem(app.id) },
-                                                                configuredColumns = if (isTelevision) appGridColumns else 0
+                                                                configuredColumns = if (isTelevision) appGridColumns else 0,
+                                                                // Keep the centered home page where it was before the
+                                                                // pager became full screen and slid behind the bar.
+                                                                modifier = Modifier.padding(top = contentTopInset)
                                                             )
                                                         }
                                                     }
@@ -1209,6 +1257,7 @@ fun DashboardScreen(
                                                             EmptyAppDrawerState(
                                                                 hasFavorites = favoriteApps.isNotEmpty(),
                                                                 focusEnabled = appDrawerCanFocus,
+                                                                topContentInset = contentTopInset,
                                                                 onNavigateUpToFavorites = {
                                                                     if (appsPagerState.targetPage != 0) {
                                                                         scope.launch { appsPagerState.animateScrollToPage(0) }
@@ -1234,6 +1283,7 @@ fun DashboardScreen(
                                                                     focusEnabled = appDrawerCanFocus,
                                                                     configuredColumns = effectiveAppGridColumns,
                                                                     showAlphabetRail = !isTelevision,
+                                                                    topContentInset = contentTopInset,
                                                                     onAppClick = onAppClick,
                                                                     onAppLongClick = onAppLongClick,
                                                                     onAppFocus = onAppFocus,
@@ -1291,6 +1341,54 @@ fun DashboardScreen(
                         }
                     }
                 }
+
+                // Gradient backdrop for the floating bar. Content scrolls behind it, so the
+                // strip from the top of the window down to the bar's bottom edge fades from
+                // the tonal surface color at the top to transparent at the bar's edge. The
+                // reveal is read in the draw phase so scroll/pager motion never recomposes.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { topBarBottomPx.toDp() })
+                        .drawBehind {
+                            if (topBarBottomPx <= 0f || size.height <= 0f) return@drawBehind
+                            val reveal = when (currentTab) {
+                                // The app list slides up over the favorites home, matching the
+                                // original fade. Further list scrolling keeps it at full.
+                                MainLibraryTab.APPS -> (
+                                    appsPagerState.currentPage +
+                                        appsPagerState.currentPageOffsetFraction
+                                    ).coerceIn(0f, 1f)
+                                // Widgets and Games have no drawer page, so the backdrop fades in
+                                // as their own scroll position moves content beneath the bar.
+                                MainLibraryTab.WIDGETS -> maxOf(
+                                    scrollReveal(
+                                        widgetsListState.firstVisibleItemIndex,
+                                        widgetsListState.firstVisibleItemScrollOffset
+                                    ),
+                                    scrollReveal(
+                                        widgetsGridState.firstVisibleItemIndex,
+                                        widgetsGridState.firstVisibleItemScrollOffset
+                                    )
+                                )
+                                MainLibraryTab.GAMES -> scrollReveal(
+                                    gridState.firstVisibleItemIndex,
+                                    gridState.firstVisibleItemScrollOffset
+                                )
+                            }
+                            if (reveal <= 0f) return@drawBehind
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        gamesScrimColor.copy(alpha = reveal),
+                                        gamesScrimColor.copy(alpha = 0f)
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height
+                                )
+                            )
+                        }
+                )
             }
 
             // Folder Contents Bottom Sheet (rendered before context/customize sheets so actions stack on top)
@@ -1923,6 +2021,7 @@ private fun GamesPosterGrid(
     rowState: LazyListState,
     compactLandscape: Boolean,
     compactViewportHeight: Dp = 0.dp,
+    topContentInset: Dp = 0.dp,
     onSwipeToApps: () -> Unit = {},
     onNavigateUpToNav: (() -> Unit)? = null,
     onGameClick: (GameItem) -> Unit,
@@ -2166,7 +2265,7 @@ private fun GamesPosterGrid(
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,
-                    top = 12.dp,
+                    top = 12.dp + topContentInset,
                     // Keep the last row clear of the app-switcher bar. The extra margin
                     // also leaves room for the focus scale/outline when the row is focused.
                     bottom = 20.dp + navigationBarInset
@@ -2380,6 +2479,9 @@ internal fun AppsAlphabeticalList(
     focusEnabled: Boolean = true,
     configuredColumns: Int = 0,
     showAlphabetRail: Boolean = !isTelevisionMode(),
+    // Height of the floating top bar. Added to the scroll content padding so the resting
+    // layout stays below the bar while rows can still scroll behind it.
+    topContentInset: Dp = 0.dp,
     onAppClick: (GameItem) -> Unit,
     onAppLongClick: (GameItem) -> Unit,
     onLetterSelected: (String) -> Unit,
@@ -2454,15 +2556,18 @@ internal fun AppsAlphabeticalList(
         // height, so use that when deciding whether a landscape rail can fit at all.
         val letterLineHeight = with(LocalDensity.current) { 18.sp.toDp() }
         val minRailHeight = letterLineHeight * letters.size.coerceAtLeast(1) + 8.dp
+        // Rail sizing historically used the pager viewport, which sat below the top bar.
+        // The pager is now full screen, so subtract the bar inset to keep the same math.
+        val effectiveHeight = (maxHeight - topContentInset).coerceAtLeast(0.dp)
         val railVisible = showAlphabetRail &&
             letters.isNotEmpty() &&
-            (!isLandscape || maxHeight >= minRailHeight)
+            (!isLandscape || effectiveHeight >= minRailHeight)
         val railTopPadding = if (railVisible) {
-            (maxHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp).coerceAtLeast(0.dp)
+            (effectiveHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp).coerceAtLeast(0.dp)
         } else {
             0.dp
         }
-        val contentTopPadding = if (railVisible) 0.dp else 20.dp
+        val contentTopPadding = (if (railVisible) 0.dp else 20.dp) + topContentInset
 
         Row(
             modifier = Modifier.fillMaxSize()
@@ -3217,11 +3322,13 @@ private fun alphabetSection(title: String): String {
 private fun EmptyAppDrawerState(
     hasFavorites: Boolean,
     focusEnabled: Boolean = true,
+    topContentInset: Dp = 0.dp,
     onNavigateUpToFavorites: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(top = topContentInset)
             .navigationBarsPadding()
             .onPreviewKeyEvent { keyEvent ->
                 if (hasFavorites &&
