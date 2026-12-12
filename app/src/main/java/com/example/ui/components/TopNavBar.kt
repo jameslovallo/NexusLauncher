@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,8 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -63,7 +62,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.service.TemperatureUnit
@@ -260,12 +258,8 @@ private fun ExpressiveCapsuleTabs(
 
     Surface(
         shape = CircleShape,
-        color = Color.Transparent,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
-        border = BorderStroke(
-            width = Dp.Hairline,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-        ),
         modifier = Modifier
             .height(capsuleHeight)
             .clip(CircleShape)
@@ -277,7 +271,7 @@ private fun ExpressiveCapsuleTabs(
                 .width(slotWidth * MainLibraryTab.entries.size)
                 .fillMaxHeight()
         ) {
-            // Sliding M3 Expressive capsule hairline indicator matching tab icon color
+            // Sliding M3 Expressive capsule indicator inside recessed tonal track
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -302,7 +296,7 @@ private fun ExpressiveCapsuleTabs(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .border(Dp.Hairline, MaterialTheme.colorScheme.onSurface, CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                         .testTag("nav_capsule_indicator")
                 )
             }
@@ -375,7 +369,11 @@ private fun CapsuleTabButton(
     val iconTint = if (focused) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        lerp(
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            closeness
+        )
     }
 
     Box(
