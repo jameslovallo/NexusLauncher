@@ -719,4 +719,51 @@ class WidgetsLayoutAndCapsuleTest {
         looper.idleFor(hostView.longPressTimeoutMs - defaultTimeout + 50L, TimeUnit.MILLISECONDS)
         assertEquals(1, longPressCount)
     }
+
+    @Test
+    fun `capsule is transparent only on favorites and fully opaque whenever scrollable content lies beneath`() {
+        val transparentBase = androidx.compose.ui.graphics.Color(0xFF3A3530).copy(alpha = 0.70f)
+        val opaqueBase = androidx.compose.ui.graphics.Color(0xFF3A3530)
+
+        // Favorites (Apps page, drawer closed): transparent (0f)
+        val favoritesFraction = resolveCapsuleOpaqueFraction(horizontalPageProgress = 1f, appsDrawerRevealProgress = 0f)
+        assertEquals(0f, favoritesFraction, 0.001f)
+        assertEquals(0.70f, transparentBase.alpha, 0.01f)
+        assertEquals(
+            transparentBase.alpha,
+            resolveCapsuleBackgroundColor(transparentBase, opaqueBase, favoritesFraction).alpha,
+            0.001f
+        )
+
+        // App Drawer (Apps page, drawer open): fully opaque (1f)
+        val drawerFraction = resolveCapsuleOpaqueFraction(horizontalPageProgress = 1f, appsDrawerRevealProgress = 1f)
+        assertEquals(1f, drawerFraction, 0.001f)
+        assertEquals(
+            1f,
+            resolveCapsuleBackgroundColor(transparentBase, opaqueBase, drawerFraction).alpha,
+            0.001f
+        )
+
+        // Widgets page (0f): fully opaque (1f)
+        val widgetsFraction = resolveCapsuleOpaqueFraction(horizontalPageProgress = 0f, appsDrawerRevealProgress = 0f)
+        assertEquals(1f, widgetsFraction, 0.001f)
+        assertEquals(
+            1f,
+            resolveCapsuleBackgroundColor(transparentBase, opaqueBase, widgetsFraction).alpha,
+            0.001f
+        )
+
+        // Games page (2f): fully opaque (1f)
+        val gamesFraction = resolveCapsuleOpaqueFraction(horizontalPageProgress = 2f, appsDrawerRevealProgress = 0f)
+        assertEquals(1f, gamesFraction, 0.001f)
+        assertEquals(
+            1f,
+            resolveCapsuleBackgroundColor(transparentBase, opaqueBase, gamesFraction).alpha,
+            0.001f
+        )
+
+        // Swiping from open App Drawer toward Widgets or Games stays fully opaque (1f)
+        assertEquals(1f, resolveCapsuleOpaqueFraction(horizontalPageProgress = 0.5f, appsDrawerRevealProgress = 1f), 0.001f)
+        assertEquals(1f, resolveCapsuleOpaqueFraction(horizontalPageProgress = 1.5f, appsDrawerRevealProgress = 1f), 0.001f)
+    }
 }

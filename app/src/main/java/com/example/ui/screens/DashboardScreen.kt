@@ -173,6 +173,7 @@ import com.example.ui.components.TopNavBar
 import com.example.ui.components.WidgetActionsDialog
 import com.example.ui.components.WidgetPickerModal
 import com.example.ui.components.WidgetsPage
+import com.example.ui.components.resolveCapsuleOpaqueFraction
 import com.example.ui.components.symmetricSafeDrawingCutoutPadding
 import com.example.ui.components.buildAppBannerImageRequest
 import com.example.ui.components.buildAppIconImageRequest
@@ -882,6 +883,12 @@ fun DashboardScreen(
                     TopNavBar(
                         currentTab = currentTab,
                         pagerProgress = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                        capsuleOpaqueFraction = {
+                            resolveCapsuleOpaqueFraction(
+                                horizontalPageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                                appsDrawerRevealProgress = appsPagerState.currentPage + appsPagerState.currentPageOffsetFraction
+                            )
+                        },
                         alignEnd = isCompactLandscape,
                         // On compact landscape the favorites clock/date block is hidden, so the
                         // date and conditions live in the bar itself. They stay there for all

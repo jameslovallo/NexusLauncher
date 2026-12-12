@@ -90,6 +90,7 @@ import kotlin.math.roundToInt
 fun TopNavBar(
     currentTab: MainLibraryTab,
     pagerProgress: (() -> Float)? = null,
+    capsuleOpaqueFraction: (() -> Float)? = null,
     alignEnd: Boolean = false,
     showDateWeather: Boolean = false,
     weatherEnabled: Boolean = false,
@@ -154,6 +155,7 @@ fun TopNavBar(
                 ExpressiveCapsuleTabs(
                     currentTab = currentTab,
                     pagerProgress = pagerProgress,
+                    capsuleOpaqueFraction = capsuleOpaqueFraction,
                     showFocusEffects = showFocusEffects,
                     onTabSelected = onTabSelected
                 )
@@ -175,6 +177,7 @@ fun TopNavBar(
                 ExpressiveCapsuleTabs(
                     currentTab = currentTab,
                     pagerProgress = pagerProgress,
+                    capsuleOpaqueFraction = capsuleOpaqueFraction,
                     showFocusEffects = showFocusEffects,
                     onTabSelected = onTabSelected
                 )
@@ -189,6 +192,7 @@ fun TopNavBar(
             ExpressiveCapsuleTabs(
                 currentTab = currentTab,
                 pagerProgress = pagerProgress,
+                capsuleOpaqueFraction = capsuleOpaqueFraction,
                 showFocusEffects = showFocusEffects,
                 onTabSelected = onTabSelected
             )
@@ -236,6 +240,28 @@ private fun AddButton(
     }
 }
 
+internal fun resolveCapsuleOpaqueFraction(
+    horizontalPageProgress: Float,
+    appsDrawerRevealProgress: Float = 0f
+): Float {
+    val awayFromApps = abs(horizontalPageProgress - MainLibraryTab.APPS.ordinal.toFloat()).coerceIn(0f, 1f)
+    val drawerReveal = appsDrawerRevealProgress.coerceIn(0f, 1f)
+    return maxOf(awayFromApps, drawerReveal)
+}
+
+internal fun resolveCapsuleBackgroundColor(
+    favoritesTransparentColor: Color,
+    opaqueScrollColor: Color,
+    opaqueFraction: Float
+): Color {
+    val clamped = opaqueFraction.coerceIn(0f, 1f)
+    return when {
+        clamped <= 0f -> favoritesTransparentColor
+        clamped >= 1f -> opaqueScrollColor
+        else -> lerp(favoritesTransparentColor, opaqueScrollColor, clamped)
+    }
+}
+
 /**
  * Icon-only Material 3 Expressive capsule switcher for Widgets (left), Apps (center),
  * and Games (right) whose active pill glides continuously with the HorizontalPager offset.
@@ -244,6 +270,7 @@ private fun AddButton(
 private fun ExpressiveCapsuleTabs(
     currentTab: MainLibraryTab,
     pagerProgress: (() -> Float)?,
+    capsuleOpaqueFraction: (() -> Float)?,
     showFocusEffects: Boolean,
     onTabSelected: (MainLibraryTab) -> Unit
 ) {
@@ -269,8 +296,8 @@ private fun ExpressiveCapsuleTabs(
     val context = LocalContext.current
     val wallpaperColors = rememberWallpaperColors(context)
     val colorScheme = MaterialTheme.colorScheme
-    // Raised 1–2 tonal steps above surfaceContainerHigh / surfaceContainerHighest for the Games grid
-    val elevatedGamesColor = colorScheme.surfaceBright
+    // Fully opaque surface whenever scrollable content can move underneath (Widgets, App Drawer, Games).
+    val opaqueScrollColor = colorScheme.surfaceBright
     val wallpaperPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
         wallpaperColors?.primaryColor?.toArgb()?.let(::Color)
     } else {
@@ -281,10 +308,10 @@ private fun ExpressiveCapsuleTabs(
     } else {
         false
     }
-    val wallpaperCapsuleColor = (if (wallpaperPrimary != null) {
-        lerp(elevatedGamesColor, wallpaperPrimary, 0.14f)
+    val favoritesTransparentColor = (if (wallpaperPrimary != null) {
+        lerp(opaqueScrollColor, wallpaperPrimary, 0.14f)
     } else {
-        elevatedGamesColor
+        opaqueScrollColor
     }).copy(alpha = if (supportsDarkText) 0.82f else 0.70f)
 
     Surface(
@@ -295,8 +322,15 @@ private fun ExpressiveCapsuleTabs(
             .height(capsuleHeight)
             .clip(CircleShape)
             .drawBehind {
-                val gamesBlend = (resolvedProgress() - 1f).coerceIn(0f, 1f)
-                drawRect(lerp(wallpaperCapsuleColor, elevatedGamesColor, gamesBlend))
+                val opaqueFraction = (capsuleOpaqueFraction?.invoke()
+                    ?: resolveCapsuleOpaqueFraction(resolvedProgress())).coerceIn(0f, 1f)
+                drawRect(
+                    resolveCapsuleBackgroundColor(
+                        favoritesTransparentColor = favoritesTransparentColor,
+                        opaqueScrollColor = opaqueScrollColor,
+                        opaqueFraction = opaqueFraction
+                    )
+                )
             }
             .testTag("nav_capsule_switcher")
     ) {
