@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,8 +46,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -64,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.service.TemperatureUnit
@@ -262,6 +262,10 @@ private fun ExpressiveCapsuleTabs(
         shape = CircleShape,
         color = Color.Transparent,
         tonalElevation = 0.dp,
+        border = BorderStroke(
+            width = Dp.Hairline,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        ),
         modifier = Modifier
             .height(capsuleHeight)
             .clip(CircleShape)
@@ -273,13 +277,7 @@ private fun ExpressiveCapsuleTabs(
                 .width(slotWidth * MainLibraryTab.entries.size)
                 .fillMaxHeight()
         ) {
-            // Sliding M3 Expressive capsule outline indicator (one tonal step above Games surface)
-            val gamesBackground = MaterialTheme.colorScheme.surfaceContainerHighest
-            val indicatorStrokeColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-                lerp(gamesBackground, MaterialTheme.colorScheme.onSurface, 0.08f)
-            } else {
-                MaterialTheme.colorScheme.surfaceBright
-            }
+            // Sliding M3 Expressive capsule hairline indicator matching tab icon color
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -304,7 +302,7 @@ private fun ExpressiveCapsuleTabs(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .border(1.5.dp, indicatorStrokeColor, CircleShape)
+                        .border(Dp.Hairline, MaterialTheme.colorScheme.onSurface, CircleShape)
                         .testTag("nav_capsule_indicator")
                 )
             }
