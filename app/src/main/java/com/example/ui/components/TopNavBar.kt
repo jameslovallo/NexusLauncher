@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -399,15 +401,11 @@ private fun CapsuleTabButton(
     val closeness by remember(index, resolvedProgress) {
         derivedStateOf { (1f - abs(resolvedProgress() - index)).coerceIn(0f, 1f) }
     }
-    val iconTint = if (focused) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        lerp(
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            MaterialTheme.colorScheme.onSecondaryContainer,
-            closeness
-        )
-    }
+    val iconTint = resolveCapsuleIconTint(
+        colorScheme = MaterialTheme.colorScheme,
+        closeness = closeness,
+        focused = focused
+    )
 
     Box(
         modifier = modifier
@@ -452,6 +450,26 @@ private fun CapsuleTabButton(
             )
         }
     }
+}
+
+internal fun resolveCapsuleIconTint(
+    colorScheme: ColorScheme,
+    closeness: Float,
+    focused: Boolean
+): Color {
+    if (focused) return colorScheme.primary
+    val isLightSurface = colorScheme.surface.luminance() > 0.5f
+    val inactiveTint = if (isLightSurface) {
+        colorScheme.onSurface
+    } else {
+        lerp(colorScheme.onSurface, Color.White, 0.18f)
+    }
+    val activeTint = if (isLightSurface) {
+        colorScheme.onSecondaryContainer
+    } else {
+        lerp(colorScheme.onSecondaryContainer, Color.White, 0.55f)
+    }
+    return lerp(inactiveTint, activeTint, closeness.coerceIn(0f, 1f))
 }
 
 @Composable

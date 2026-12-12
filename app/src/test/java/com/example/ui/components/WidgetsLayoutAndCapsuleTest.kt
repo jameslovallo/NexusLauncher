@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -730,5 +731,18 @@ class WidgetsLayoutAndCapsuleTest {
 
         looper.idleFor(hostView.longPressTimeoutMs - defaultTimeout + 50L, TimeUnit.MILLISECONDS)
         assertEquals(1, longPressCount)
+    }
+
+    @Test
+    fun `capsule icon tints are brightened above muted surface variants in dark theme`() {
+        val scheme = androidx.compose.material3.darkColorScheme()
+        val inactiveTint = resolveCapsuleIconTint(scheme, closeness = 0f, focused = false)
+        val activeTint = resolveCapsuleIconTint(scheme, closeness = 1f, focused = false)
+        val focusedTint = resolveCapsuleIconTint(scheme, closeness = 0f, focused = true)
+
+        assertTrue(inactiveTint.luminance() > scheme.onSurfaceVariant.luminance())
+        assertTrue(activeTint.luminance() > scheme.onSecondaryContainer.luminance())
+        assertTrue(activeTint.luminance() >= inactiveTint.luminance())
+        assertEquals(scheme.primary, focusedTint)
     }
 }
