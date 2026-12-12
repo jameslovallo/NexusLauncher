@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import android.app.WallpaperColors
-import android.app.WallpaperManager
-import android.content.Context
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -37,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -47,11 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -62,7 +53,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -92,7 +82,6 @@ import kotlin.math.roundToInt
 fun TopNavBar(
     currentTab: MainLibraryTab,
     pagerProgress: (() -> Float)? = null,
-    capsuleOpaqueFraction: (() -> Float)? = null,
     alignEnd: Boolean = false,
     showDateWeather: Boolean = false,
     weatherEnabled: Boolean = false,
@@ -157,7 +146,6 @@ fun TopNavBar(
                 ExpressiveCapsuleTabs(
                     currentTab = currentTab,
                     pagerProgress = pagerProgress,
-                    capsuleOpaqueFraction = capsuleOpaqueFraction,
                     showFocusEffects = showFocusEffects,
                     onTabSelected = onTabSelected
                 )
@@ -179,7 +167,6 @@ fun TopNavBar(
                 ExpressiveCapsuleTabs(
                     currentTab = currentTab,
                     pagerProgress = pagerProgress,
-                    capsuleOpaqueFraction = capsuleOpaqueFraction,
                     showFocusEffects = showFocusEffects,
                     onTabSelected = onTabSelected
                 )
@@ -194,7 +181,6 @@ fun TopNavBar(
             ExpressiveCapsuleTabs(
                 currentTab = currentTab,
                 pagerProgress = pagerProgress,
-                capsuleOpaqueFraction = capsuleOpaqueFraction,
                 showFocusEffects = showFocusEffects,
                 onTabSelected = onTabSelected
             )
@@ -242,28 +228,6 @@ private fun AddButton(
     }
 }
 
-internal fun resolveCapsuleOpaqueFraction(
-    horizontalPageProgress: Float,
-    appsDrawerRevealProgress: Float = 0f
-): Float {
-    val awayFromApps = abs(horizontalPageProgress - MainLibraryTab.APPS.ordinal.toFloat()).coerceIn(0f, 1f)
-    val drawerReveal = appsDrawerRevealProgress.coerceIn(0f, 1f)
-    return maxOf(awayFromApps, drawerReveal)
-}
-
-internal fun resolveCapsuleBackgroundColor(
-    favoritesTransparentColor: Color,
-    opaqueScrollColor: Color,
-    opaqueFraction: Float
-): Color {
-    val clamped = opaqueFraction.coerceIn(0f, 1f)
-    return when {
-        clamped <= 0f -> favoritesTransparentColor
-        clamped >= 1f -> opaqueScrollColor
-        else -> lerp(favoritesTransparentColor, opaqueScrollColor, clamped)
-    }
-}
-
 /**
  * Icon-only Material 3 Expressive capsule switcher for Widgets (left), Apps (center),
  * and Games (right) whose active pill glides continuously with the HorizontalPager offset.
@@ -272,7 +236,6 @@ internal fun resolveCapsuleBackgroundColor(
 private fun ExpressiveCapsuleTabs(
     currentTab: MainLibraryTab,
     pagerProgress: (() -> Float)?,
-    capsuleOpaqueFraction: (() -> Float)?,
     showFocusEffects: Boolean,
     onTabSelected: (MainLibraryTab) -> Unit
 ) {
@@ -298,12 +261,10 @@ private fun ExpressiveCapsuleTabs(
     val density = LocalDensity.current
     val slotWidthPx = with(density) { slotWidth.toPx() }
 
-    val context = LocalContext.current
-    val wallpaperColors = rememberWallpaperColors(context)
     val colorScheme = MaterialTheme.colorScheme
     val isLightSurface = colorScheme.surface.luminance() > 0.5f
-    // Raised one tonal step above surfaceBright so the opaque capsule lifts cleanly off all scrolled pages.
-    val opaqueScrollColor = if (isLightSurface) {
+    // Raised one tonal step above surfaceBright so the capsule lifts cleanly across all views.
+    val capsuleContainerColor = if (isLightSurface) {
         colorScheme.surfaceBright
     } else {
         lerp(colorScheme.surfaceBright, colorScheme.surfaceTint, 0.12f)
@@ -313,21 +274,6 @@ private fun ExpressiveCapsuleTabs(
     } else {
         lerp(colorScheme.secondaryContainer, colorScheme.onSecondaryContainer, 0.16f)
     }
-    val wallpaperPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-        wallpaperColors?.primaryColor?.toArgb()?.let(::Color)
-    } else {
-        null
-    }
-    val supportsDarkText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-        ((wallpaperColors?.colorHints ?: 0) and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
-    } else {
-        false
-    }
-    val favoritesTransparentColor = (if (wallpaperPrimary != null) {
-        lerp(opaqueScrollColor, wallpaperPrimary, 0.14f)
-    } else {
-        opaqueScrollColor
-    }).copy(alpha = if (supportsDarkText) 0.82f else 0.70f)
 
     Box(
         modifier = Modifier
@@ -337,23 +283,11 @@ private fun ExpressiveCapsuleTabs(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color.Transparent,
+            color = capsuleContainerColor,
             tonalElevation = 0.dp,
             modifier = Modifier
                 .width(capsuleWidth)
                 .height(capsuleHeight)
-                .clip(CircleShape)
-                .drawBehind {
-                    val opaqueFraction = (capsuleOpaqueFraction?.invoke()
-                        ?: resolveCapsuleOpaqueFraction(resolvedProgress())).coerceIn(0f, 1f)
-                    drawRect(
-                        resolveCapsuleBackgroundColor(
-                            favoritesTransparentColor = favoritesTransparentColor,
-                            opaqueScrollColor = opaqueScrollColor,
-                            opaqueFraction = opaqueFraction
-                        )
-                    )
-                }
                 .testTag("nav_capsule_switcher")
         ) {
             Box(
@@ -442,38 +376,6 @@ private fun ExpressiveCapsuleTabs(
             )
         }
     }
-}
-
-@Composable
-private fun rememberWallpaperColors(context: Context): WallpaperColors? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
-    val manager = remember(context) {
-        runCatching { WallpaperManager.getInstance(context) }.getOrNull()
-    } ?: return null
-
-    var colors by remember(manager) {
-        mutableStateOf(
-            runCatching { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
-        )
-    }
-
-    DisposableEffect(manager) {
-        val listener = WallpaperManager.OnColorsChangedListener { updated, which ->
-            if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
-                colors = updated
-            }
-        }
-        val registered = runCatching {
-            manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-            true
-        }.getOrDefault(false)
-        onDispose {
-            if (registered) {
-                runCatching { manager.removeOnColorsChangedListener(listener) }
-            }
-        }
-    }
-    return colors
 }
 
 @Composable
