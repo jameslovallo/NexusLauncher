@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -31,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -40,9 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,6 +61,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -256,13 +266,38 @@ private fun ExpressiveCapsuleTabs(
     val density = LocalDensity.current
     val slotWidthPx = with(density) { slotWidth.toPx() }
 
+    val context = LocalContext.current
+    val wallpaperColors = rememberWallpaperColors(context)
+    val colorScheme = MaterialTheme.colorScheme
+    // Raised 1–2 tonal steps above surfaceContainerHigh / surfaceContainerHighest for the Games grid
+    val elevatedGamesColor = colorScheme.surfaceBright
+    val wallpaperPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        wallpaperColors?.primaryColor?.toArgb()?.let(::Color)
+    } else {
+        null
+    }
+    val supportsDarkText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        ((wallpaperColors?.colorHints ?: 0) and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
+    } else {
+        false
+    }
+    val wallpaperCapsuleColor = (if (wallpaperPrimary != null) {
+        lerp(elevatedGamesColor, wallpaperPrimary, 0.14f)
+    } else {
+        elevatedGamesColor
+    }).copy(alpha = if (supportsDarkText) 0.82f else 0.70f)
+
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         modifier = Modifier
             .height(capsuleHeight)
             .clip(CircleShape)
+            .drawBehind {
+                val gamesBlend = (resolvedProgress() - 1f).coerceIn(0f, 1f)
+                drawRect(lerp(wallpaperCapsuleColor, elevatedGamesColor, gamesBlend))
+            }
             .testTag("nav_capsule_switcher")
     ) {
         Box(
@@ -344,6 +379,38 @@ private fun ExpressiveCapsuleTabs(
             }
         }
     }
+}
+
+@Composable
+private fun rememberWallpaperColors(context: Context): WallpaperColors? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
+    val manager = remember(context) {
+        runCatching { WallpaperManager.getInstance(context) }.getOrNull()
+    } ?: return null
+
+    var colors by remember(manager) {
+        mutableStateOf(
+            runCatching { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+        )
+    }
+
+    DisposableEffect(manager) {
+        val listener = WallpaperManager.OnColorsChangedListener { updated, which ->
+            if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                colors = updated
+            }
+        }
+        val registered = runCatching {
+            manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+            true
+        }.getOrDefault(false)
+        onDispose {
+            if (registered) {
+                runCatching { manager.removeOnColorsChangedListener(listener) }
+            }
+        }
+    }
+    return colors
 }
 
 @Composable
