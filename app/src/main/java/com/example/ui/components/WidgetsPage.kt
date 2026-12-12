@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,6 +77,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -121,6 +123,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import com.example.data.service.PlacedWidget
 import com.example.data.service.WIDGET_GRID_SPACING
+import com.example.data.service.WIDGET_INTERNAL_PADDING_STEP_DP
+import com.example.data.service.WIDGET_MAX_INTERNAL_PADDING_DP
+import com.example.data.service.WIDGET_MIN_INTERNAL_PADDING_DP
 import com.example.data.service.WIDGET_UNIFORM_PADDING_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetSizingSpec
@@ -324,41 +329,23 @@ fun WidgetsPage(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val innerPadding = if (widget.forceUniformPadding) WIDGET_UNIFORM_PADDING_DP else 0.dp
-                                    val contentShape = if (widget.forceUniformPadding) {
-                                        RoundedCornerShape((widgetCornerRadius - WIDGET_UNIFORM_PADDING_DP).coerceAtLeast(12.dp))
-                                    } else {
-                                        shape
-                                    }
-                                    val paddedWidth = (sizing.targetWidthDp - innerPadding * 2).coerceAtLeast(48.dp)
-                                    val paddedHeight = (sizing.targetHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
-                                    val paddedDisplayHeight = (displayHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
                                     val contentMod = if (sizing.coversFullContainer) {
-                                        Modifier.fillMaxSize().padding(innerPadding)
+                                        Modifier.fillMaxSize()
                                     } else {
-                                        Modifier.padding(innerPadding).size(width = paddedWidth, height = paddedDisplayHeight)
+                                        Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
                                     }
                                     Box(
                                         modifier = contentMod
-                                            .clip(contentShape)
+                                            .clip(shape)
                                             .testTag("widget_content_${widget.appWidgetId}"),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (widgetContentSlot != null) {
-                                            widgetContentSlot(
-                                                widget,
-                                                displaySizing.copy(
-                                                    targetWidthDp = paddedWidth,
-                                                    targetHeightDp = paddedDisplayHeight
-                                                )
-                                            )
+                                            widgetContentSlot(widget, displaySizing)
                                         } else {
                                             DefaultHostedWidgetContent(
                                                 widget = widget,
-                                                sizing = sizing.copy(
-                                                    targetWidthDp = paddedWidth,
-                                                    targetHeightDp = paddedHeight
-                                                ),
+                                                sizing = sizing,
                                                 hostController = hostController,
                                                 interactionSource = interaction,
                                                 onLongClick = { onWidgetLongClick(widget) }
@@ -529,41 +516,23 @@ fun WidgetsPage(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val innerPadding = if (widget.forceUniformPadding) WIDGET_UNIFORM_PADDING_DP else 0.dp
-                                    val contentShape = if (widget.forceUniformPadding) {
-                                        RoundedCornerShape((widgetCornerRadius - WIDGET_UNIFORM_PADDING_DP).coerceAtLeast(12.dp))
-                                    } else {
-                                        squareShape
-                                    }
-                                    val paddedWidth = (sizing.targetWidthDp - innerPadding * 2).coerceAtLeast(48.dp)
-                                    val paddedHeight = (sizing.targetHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
-                                    val paddedDisplayHeight = (displayHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
                                     val contentMod = if (displayCoversFull) {
-                                        Modifier.fillMaxSize().padding(innerPadding)
+                                        Modifier.fillMaxSize()
                                     } else {
-                                        Modifier.padding(innerPadding).size(width = paddedWidth, height = paddedDisplayHeight)
+                                        Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
                                     }
                                     Box(
                                         modifier = contentMod
-                                            .clip(contentShape)
+                                            .clip(squareShape)
                                             .testTag("widget_content_${widget.appWidgetId}"),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (widgetContentSlot != null) {
-                                            widgetContentSlot(
-                                                widget,
-                                                displaySizing.copy(
-                                                    targetWidthDp = paddedWidth,
-                                                    targetHeightDp = paddedDisplayHeight
-                                                )
-                                            )
+                                            widgetContentSlot(widget, displaySizing)
                                         } else {
                                             DefaultHostedWidgetContent(
                                                 widget = widget,
-                                                sizing = sizing.copy(
-                                                    targetWidthDp = paddedWidth,
-                                                    targetHeightDp = paddedHeight
-                                                ),
+                                                sizing = sizing,
                                                 hostController = hostController,
                                                 interactionSource = interaction,
                                                 onLongClick = { onWidgetLongClick(widget) }
@@ -660,11 +629,17 @@ private fun DefaultHostedWidgetContent(
                     widthDp = widthDpInt,
                     heightDp = heightDpInt
                 ) ?: NexusAppWidgetHostView(viewContext)).also { hostView ->
-                    (hostView as? NexusAppWidgetHostView)?.onWidgetLongPress = onLongClick
+                    (hostView as? NexusAppWidgetHostView)?.apply {
+                        onWidgetLongPress = onLongClick
+                        setWidgetInternalPaddingDp(widget.effectiveInternalPaddingDp)
+                    }
                 }
             },
             update = { view ->
-                (view as? NexusAppWidgetHostView)?.onWidgetLongPress = onLongClick
+                (view as? NexusAppWidgetHostView)?.apply {
+                    onWidgetLongPress = onLongClick
+                    setWidgetInternalPaddingDp(widget.effectiveInternalPaddingDp)
+                }
                 hostController.updateWidgetViewSize(view, widthDpInt, heightDpInt)
             },
             modifier = Modifier
@@ -963,6 +938,7 @@ fun WidgetActionsDialog(
     onMoveLater: () -> Unit,
     onResizeVertically: () -> Unit = {},
     onToggleUniformPadding: (Boolean) -> Unit = {},
+    onChangeInternalPadding: (Int) -> Unit = {},
     onReconfigure: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
@@ -1002,14 +978,80 @@ fun WidgetActionsDialog(
                         testTag = "widget_action_resize"
                     )
                 }
+                val activePaddingDp = widget.effectiveInternalPaddingDp
                 WidgetToggleActionRow(
                     icon = Icons.Default.Padding,
                     label = "Uniform Padding",
-                    subtitle = "Force ${WIDGET_UNIFORM_PADDING_DP.value.roundToInt()}dp inset on all sides",
-                    checked = widget.forceUniformPadding,
+                    subtitle = if (activePaddingDp != null) {
+                        "${activePaddingDp}dp inside widget container"
+                    } else {
+                        "Use widget's default padding"
+                    },
+                    checked = activePaddingDp != null,
                     onCheckedChange = onToggleUniformPadding,
                     testTag = "widget_action_uniform_padding"
                 )
+                AnimatedVisibility(visible = activePaddingDp != null) {
+                    val currentPad = activePaddingDp ?: WIDGET_UNIFORM_PADDING_DP.value.roundToInt()
+                    val sliderSteps = ((WIDGET_MAX_INTERNAL_PADDING_DP - WIDGET_MIN_INTERNAL_PADDING_DP) /
+                        WIDGET_INTERNAL_PADDING_STEP_DP) - 1
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, end = 4.dp, bottom = 4.dp)
+                            .testTag("widget_padding_controls"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                onChangeInternalPadding(
+                                    (currentPad - WIDGET_INTERNAL_PADDING_STEP_DP)
+                                        .coerceAtLeast(WIDGET_MIN_INTERNAL_PADDING_DP)
+                                )
+                            },
+                            enabled = currentPad > WIDGET_MIN_INTERNAL_PADDING_DP,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("widget_padding_decrease")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Remove,
+                                contentDescription = "Decrease inner widget padding"
+                            )
+                        }
+                        Slider(
+                            value = currentPad.toFloat(),
+                            onValueChange = { raw ->
+                                val stepped = ((raw / WIDGET_INTERNAL_PADDING_STEP_DP).roundToInt() *
+                                    WIDGET_INTERNAL_PADDING_STEP_DP)
+                                    .coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP)
+                                onChangeInternalPadding(stepped)
+                            },
+                            valueRange = WIDGET_MIN_INTERNAL_PADDING_DP.toFloat()..WIDGET_MAX_INTERNAL_PADDING_DP.toFloat(),
+                            steps = sliderSteps,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("widget_padding_slider")
+                        )
+                        IconButton(
+                            onClick = {
+                                onChangeInternalPadding(
+                                    (currentPad + WIDGET_INTERNAL_PADDING_STEP_DP)
+                                        .coerceAtMost(WIDGET_MAX_INTERNAL_PADDING_DP)
+                                )
+                            },
+                            enabled = currentPad < WIDGET_MAX_INTERNAL_PADDING_DP,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("widget_padding_increase")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Increase inner widget padding"
+                            )
+                        }
+                    }
+                }
                 if (isReconfigurable) {
                     WidgetActionRow(
                         icon = Icons.Default.Tune,

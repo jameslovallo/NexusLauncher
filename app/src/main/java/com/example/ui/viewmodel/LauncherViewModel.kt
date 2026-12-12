@@ -46,11 +46,15 @@ import com.example.data.service.SteamGridDbService
 import com.example.data.service.SystemShortcutEntry
 import com.example.data.service.SystemShortcutService
 import com.example.data.service.TemperatureUnit
+import com.example.data.service.WIDGET_MAX_INTERNAL_PADDING_DP
+import com.example.data.service.WIDGET_MIN_INTERNAL_PADDING_DP
+import com.example.data.service.WIDGET_UNIFORM_PADDING_DP
 import com.example.data.service.WeatherApp
 import com.example.data.service.WeatherInfo
 import com.example.data.service.WeatherLocationMode
 import com.example.data.service.WeatherService
 import com.example.data.service.WidgetStore
+import kotlin.math.roundToInt
 import com.example.input.ControllerAction
 import com.example.input.ControllerManager
 import com.example.ui.components.hasCustomAppIconUrl
@@ -654,13 +658,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setPlacedWidgetUniformPadding(appWidgetId: Int, enabled: Boolean) {
+        val defaultPad = WIDGET_UNIFORM_PADDING_DP.value.roundToInt()
+        setPlacedWidgetInternalPadding(appWidgetId, if (enabled) defaultPad else null)
+    }
+
+    fun setPlacedWidgetInternalPadding(appWidgetId: Int, paddingDp: Int?) {
+        val normalized = paddingDp?.coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP)
         val current = _placedWidgets.value
         val index = current.indexOfFirst { it.appWidgetId == appWidgetId }
         if (index < 0) return
         val target = current[index]
-        if (target.forceUniformPadding == enabled) return
+        val nextForce = normalized != null
+        if (target.customInternalPaddingDp == normalized && target.forceUniformPadding == nextForce) return
         val mutable = current.toMutableList()
-        mutable[index] = target.copy(forceUniformPadding = enabled)
+        mutable[index] = target.copy(
+            forceUniformPadding = nextForce,
+            customInternalPaddingDp = normalized
+        )
         _placedWidgets.value = mutable
         widgetStore.saveWidgets(mutable)
     }

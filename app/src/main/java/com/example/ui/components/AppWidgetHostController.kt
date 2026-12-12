@@ -10,11 +10,16 @@ import android.content.ContextWrapper
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.core.view.children
+import java.util.WeakHashMap
+import kotlin.math.roundToInt
 
 /**
  * Custom [AppWidgetHostView] that centers child views vertically and horizontally if a widget's
@@ -24,7 +29,20 @@ import androidx.core.view.children
 class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     internal var lastUpdatedWidthDp: Int = -1
     internal var lastUpdatedHeightDp: Int = -1
+    internal var internalPaddingOverrideDp: Int? = null
+    private val originalInsets = WeakHashMap<View, OriginalViewInsets>()
     var onWidgetLongPress: (() -> Unit)? = null
+
+    private data class OriginalViewInsets(
+        val paddingLeft: Int,
+        val paddingTop: Int,
+        val paddingRight: Int,
+        val paddingBottom: Int,
+        val marginLeft: Int?,
+        val marginTop: Int?,
+        val marginRight: Int?,
+        val marginBottom: Int?
+    )
 
     init {
         clipChildren = true
@@ -35,8 +53,23 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     override fun setAppWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
         lastUpdatedWidthDp = -1
         lastUpdatedHeightDp = -1
+        originalInsets.clear()
         super.setAppWidget(appWidgetId, info)
         super.setPadding(0, 0, 0, 0)
+    }
+
+    override fun updateAppWidget(remoteViews: RemoteViews?) {
+        super.updateAppWidget(remoteViews)
+        if (internalPaddingOverrideDp != null) {
+            applyInternalPaddingOverride()
+        }
+    }
+
+    fun setWidgetInternalPaddingDp(paddingDp: Int?) {
+        val normalized = paddingDp?.coerceIn(0, 24)
+        if (internalPaddingOverrideDp == normalized) return
+        internalPaddingOverrideDp = normalized
+        applyInternalPaddingOverride()
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
@@ -175,6 +208,9 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             else -> FrameLayout.LayoutParams(params).apply { gravity = Gravity.CENTER }
         }
         super.addView(child, index, centeredParams)
+        if (child != null && internalPaddingOverrideDp != null) {
+            applyInternalPaddingOverride()
+        }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -185,6 +221,192 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             }
         }
         super.onLayout(changed, left, top, right, bottom)
+    }
+
+    private fun captureOriginalInsets(view: View): OriginalViewInsets {
+        return originalInsets.getOrPut(view) {
+            val mlp = view.layoutParams as? ViewGroup.MarginLayoutParams
+            OriginalViewInsets(
+                paddingLeft = view.paddingLeft,
+                paddingTop = view.paddingTop,
+                paddingRight = view.paddingRight,
+                paddingBottom = view.paddingBottom,
+                marginLeft = mlp?.leftMargin,
+                marginTop = mlp?.topMargin,
+                marginRight = mlp?.rightMargin,
+                marginBottom = mlp?.bottomMargin
+            )
+        }
+    }
+
+    private fun setViewPaddingIfNeeded(view: View, left: Int, top: Int, right: Int, bottom: Int) {
+        if (view.paddingLeft != left ||
+            view.paddingTop != top ||
+            view.paddingRight != right ||
+            view.paddingBottom != bottom
+        ) {
+            view.setPadding(left, top, right, bottom)
+        }
+    }
+
+    private fun setViewMarginsIfNeeded(view: View, left: Int, top: Int, right: Int, bottom: Int) {
+        val mlp = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        if (mlp.leftMargin != left ||
+            mlp.topMargin != top ||
+            mlp.rightMargin != right ||
+            mlp.bottomMargin != bottom
+        ) {
+            mlp.setMargins(left, top, right, bottom)
+            view.layoutParams = mlp
+        }
+    }
+
+    private fun applyInternalPaddingOverride() {
+        val overrideDp = internalPaddingOverrideDp
+        if (overrideDp == null) {
+            if (originalInsets.isNotEmpty()) {
+                originalInsets.forEach { (view, orig) ->
+                    setViewPaddingIfNeeded(
+                        view,
+                        orig.paddingLeft,
+                        orig.paddingTop,
+                        orig.paddingRight,
+                        orig.paddingBottom
+                    )
+                    if (orig.marginLeft != null &&
+                        orig.marginTop != null &&
+                        orig.marginRight != null &&
+                        orig.marginBottom != null
+                    ) {
+                        setViewMarginsIfNeeded(
+                            view,
+                            orig.marginLeft,
+                            orig.marginTop,
+                            orig.marginRight,
+                            orig.marginBottom
+                        )
+                    }
+                }
+                originalInsets.clear()
+                requestLayout()
+            }
+            return
+        }
+
+        val root = getChildAt(0) ?: return
+        val padPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            overrideDp.toFloat(),
+            resources.displayMetrics
+        ).roundToInt().coerceAtLeast(0)
+
+        // Ensure the inflated widget root fills the host view edge-to-edge.
+        captureOriginalInsets(root)
+        setViewMarginsIfNeeded(root, 0, 0, 0, 0)
+
+        val bgView = findWidgetBackgroundView(root)
+        if (bgView != null) {
+            // Strip any invisible outer wrapper padding/margins sitting outside the widget's card.
+            var ancestor = bgView.parent as? View
+            while (ancestor != null && ancestor !== this) {
+                if (ancestor is ViewGroup && ancestor.background == null) {
+                    captureOriginalInsets(ancestor)
+                    setViewPaddingIfNeeded(ancestor, 0, 0, 0, 0)
+                    setViewMarginsIfNeeded(ancestor, 0, 0, 0, 0)
+                }
+                ancestor = ancestor.parent as? View
+            }
+            if (bgView !== root) {
+                captureOriginalInsets(bgView)
+                setViewMarginsIfNeeded(bgView, 0, 0, 0, 0)
+            }
+
+            if (bgView is ViewGroup) {
+                captureOriginalInsets(bgView)
+                setViewPaddingIfNeeded(bgView, padPx, padPx, padPx, padPx)
+                clearStructuralWrapperPadding(bgView)
+            } else {
+                // Background is a sibling drawable/ImageView (e.g. Glance @android:id/background):
+                // keep the background full-bleed on parent and pad its content siblings instead.
+                val parent = bgView.parent as? ViewGroup
+                if (parent != null && parent !== this) {
+                    captureOriginalInsets(parent)
+                    setViewPaddingIfNeeded(parent, 0, 0, 0, 0)
+                    for (i in 0 until parent.childCount) {
+                        val sibling = parent.getChildAt(i)
+                        if (sibling !== bgView && sibling.visibility != View.GONE) {
+                            captureOriginalInsets(sibling)
+                            setViewMarginsIfNeeded(sibling, 0, 0, 0, 0)
+                            setViewPaddingIfNeeded(sibling, padPx, padPx, padPx, padPx)
+                            if (sibling is ViewGroup) {
+                                clearStructuralWrapperPadding(sibling)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            setViewPaddingIfNeeded(root, padPx, padPx, padPx, padPx)
+            if (root is ViewGroup) {
+                clearStructuralWrapperPadding(root)
+            }
+        }
+        requestLayout()
+    }
+
+    private fun clearStructuralWrapperPadding(container: ViewGroup) {
+        var current: ViewGroup = container
+        repeat(2) {
+            val wrapper = singleVisibleStructuralWrapper(current) ?: return
+            captureOriginalInsets(wrapper)
+            setViewPaddingIfNeeded(wrapper, 0, 0, 0, 0)
+            setViewMarginsIfNeeded(wrapper, 0, 0, 0, 0)
+            current = wrapper
+        }
+    }
+
+    private fun singleVisibleStructuralWrapper(parent: ViewGroup): ViewGroup? {
+        if (parent is AdapterView<*>) return null
+        var candidate: ViewGroup? = null
+        var visibleNonBgCount = 0
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child.visibility == View.GONE || child.id == android.R.id.background) continue
+            visibleNonBgCount++
+            if (visibleNonBgCount > 1) return null
+            if (child is ViewGroup && child !is AdapterView<*> && child.background == null) {
+                candidate = child
+            }
+        }
+        return if (visibleNonBgCount == 1) candidate else null
+    }
+
+    private fun findWidgetBackgroundView(root: View): View? {
+        // 1. Android 12+ standard @android:id/background container/view (BFS up to depth 3).
+        findViewBfs(root, maxDepth = 3) { it.id == android.R.id.background }?.let { return it }
+        // 2. Shallowest ViewGroup with an explicit background drawable (depth <= 2).
+        findViewBfs(root, maxDepth = 2) {
+            it is ViewGroup && it !is AdapterView<*> && it.background != null
+        }?.let { return it }
+        // 3. Shallow background View fallback (depth <= 1).
+        return findViewBfs(root, maxDepth = 1) { it.background != null }
+    }
+
+    private fun findViewBfs(root: View, maxDepth: Int, predicate: (View) -> Boolean): View? {
+        val queue = ArrayDeque<Pair<View, Int>>()
+        queue.add(root to 0)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 32) {
+            val (view, depth) = queue.removeFirst()
+            visited++
+            if (predicate(view)) return view
+            if (depth < maxDepth && view is ViewGroup && view !is AdapterView<*>) {
+                for (i in 0 until view.childCount) {
+                    queue.add(view.getChildAt(i) to depth + 1)
+                }
+            }
+        }
+        return null
     }
 }
 

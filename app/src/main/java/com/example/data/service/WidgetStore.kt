@@ -18,8 +18,13 @@ data class PlacedWidget(
     val providerClass: String,
     val label: String,
     val customHeightDp: Int? = null,
-    val forceUniformPadding: Boolean = false
-)
+    val forceUniformPadding: Boolean = false,
+    val customInternalPaddingDp: Int? = null
+) {
+    val effectiveInternalPaddingDp: Int?
+        get() = customInternalPaddingDp?.coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP)
+            ?: if (forceUniformPadding) WIDGET_UNIFORM_PADDING_DP.value.roundToInt() else null
+}
 
 /**
  * Pure sizing metadata extracted from [AppWidgetProviderInfo] so phone stacking and
@@ -74,6 +79,9 @@ data class WidgetSizingSpec(
 val PIXEL_8_WIDGET_BASE_WIDTH = 390.dp
 val WIDGET_GRID_SPACING = 16.dp
 val WIDGET_UNIFORM_PADDING_DP = 12.dp
+const val WIDGET_MIN_INTERNAL_PADDING_DP = 0
+const val WIDGET_MAX_INTERNAL_PADDING_DP = 24
+const val WIDGET_INTERNAL_PADDING_STEP_DP = 2
 
 /**
  * Phones stack widgets vertically at full width; tablets, foldables (unfolded), and TVs
@@ -303,7 +311,13 @@ class WidgetStore(
                     val id = obj.optInt("id", -1)
                     if (id < 0) continue
                     val customHeight = obj.optInt("heightDp", -1).takeIf { it > 0 }
-                    val uniformPadding = obj.optBoolean("uniformPadding", false)
+                    val internalPaddingDp = if (obj.has("internalPaddingDp") && !obj.isNull("internalPaddingDp")) {
+                        obj.optInt("internalPaddingDp")
+                            .coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP)
+                    } else {
+                        null
+                    }
+                    val uniformPadding = obj.optBoolean("uniformPadding", internalPaddingDp != null)
                     add(
                         PlacedWidget(
                             appWidgetId = id,
@@ -311,7 +325,8 @@ class WidgetStore(
                             providerClass = obj.optString("cls"),
                             label = obj.optString("label"),
                             customHeightDp = customHeight,
-                            forceUniformPadding = uniformPadding
+                            forceUniformPadding = uniformPadding,
+                            customInternalPaddingDp = internalPaddingDp
                         )
                     )
                 }
@@ -329,7 +344,10 @@ class WidgetStore(
                     put("cls", w.providerClass)
                     put("label", w.label)
                     w.customHeightDp?.let { put("heightDp", it) }
-                    if (w.forceUniformPadding) put("uniformPadding", true)
+                    w.customInternalPaddingDp?.let {
+                        put("internalPaddingDp", it.coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP))
+                    }
+                    if (w.effectiveInternalPaddingDp != null) put("uniformPadding", true)
                 }
             )
         }

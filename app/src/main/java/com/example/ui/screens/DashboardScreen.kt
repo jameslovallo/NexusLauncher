@@ -1600,6 +1600,9 @@ fun DashboardScreen(
                     onToggleUniformPadding = { enabled ->
                         viewModel.setPlacedWidgetUniformPadding(activeTarget.appWidgetId, enabled)
                     },
+                    onChangeInternalPadding = { paddingDp ->
+                        viewModel.setPlacedWidgetInternalPadding(activeTarget.appWidgetId, paddingDp)
+                    },
                     onReconfigure = {
                         val activity = context.findActivity()
                         widgetActionTarget = null

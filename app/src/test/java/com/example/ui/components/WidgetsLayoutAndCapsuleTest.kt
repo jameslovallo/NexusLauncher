@@ -2,9 +2,17 @@ package com.example.ui.components
 
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +52,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -447,7 +456,7 @@ class WidgetsLayoutAndCapsuleTest {
     }
 
     @Test
-    fun `widget store persists forceUniformPadding and dialog toggles it`() {
+    fun `widget store persists customInternalPaddingDp and dialog toggles and adjusts it`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("widget_store_padding_test", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
@@ -455,16 +464,20 @@ class WidgetsLayoutAndCapsuleTest {
 
         store.saveWidgets(
             listOf(
-                PlacedWidget(21, "com.a", "ClsA", "Tasks", forceUniformPadding = true),
-                PlacedWidget(22, "com.b", "ClsB", "Calendar", forceUniformPadding = false)
+                PlacedWidget(21, "com.a", "ClsA", "Tasks", forceUniformPadding = true, customInternalPaddingDp = 16),
+                PlacedWidget(22, "com.b", "ClsB", "Calendar", forceUniformPadding = false),
+                PlacedWidget(23, "com.c", "ClsC", "Weather", forceUniformPadding = true, customInternalPaddingDp = 0)
             )
         )
         val loaded = store.loadWidgets()
-        assertEquals(2, loaded.size)
+        assertEquals(3, loaded.size)
         assertTrue(loaded[0].forceUniformPadding)
+        assertEquals(16, loaded[0].effectiveInternalPaddingDp)
         assertFalse(loaded[1].forceUniformPadding)
+        assertEquals(null, loaded[1].effectiveInternalPaddingDp)
+        assertTrue(loaded[2].forceUniformPadding)
+        assertEquals(0, loaded[2].effectiveInternalPaddingDp)
 
-        var toggledTo: Boolean? = null
         var currentWidget by mutableStateOf(loaded[1])
         composeRule.setContent {
             MaterialTheme {
@@ -476,8 +489,16 @@ class WidgetsLayoutAndCapsuleTest {
                     onMoveEarlier = {},
                     onMoveLater = {},
                     onToggleUniformPadding = { enabled ->
-                        toggledTo = enabled
-                        currentWidget = currentWidget.copy(forceUniformPadding = enabled)
+                        currentWidget = currentWidget.copy(
+                            forceUniformPadding = enabled,
+                            customInternalPaddingDp = if (enabled) 12 else null
+                        )
+                    },
+                    onChangeInternalPadding = { padDp ->
+                        currentWidget = currentWidget.copy(
+                            forceUniformPadding = true,
+                            customInternalPaddingDp = padDp
+                        )
                     },
                     onReconfigure = {},
                     onRemove = {},
@@ -488,14 +509,23 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("widget_action_uniform_padding").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_padding_controls").assertDoesNotExist()
+
         composeRule.onNodeWithTag("widget_action_uniform_padding").performClick()
-        assertEquals(true, toggledTo)
-        assertTrue(currentWidget.forceUniformPadding)
+        composeRule.waitForIdle()
+        assertEquals(12, currentWidget.effectiveInternalPaddingDp)
+        composeRule.onNodeWithTag("widget_padding_controls").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("widget_padding_increase").performClick()
+        assertEquals(14, currentWidget.effectiveInternalPaddingDp)
+
+        composeRule.onNodeWithTag("widget_padding_decrease").performClick()
+        assertEquals(12, currentWidget.effectiveInternalPaddingDp)
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-    fun `uniform padding insets widget content evenly on all four sides`() {
+    fun `uniform padding keeps outer widget container corner-to-corner without outer inset`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(
                 minWidthDp = 250.dp,
@@ -508,7 +538,8 @@ class WidgetsLayoutAndCapsuleTest {
             providerPackage = "com.example.w1",
             providerClass = "WidgetOne",
             label = "UniformPadded",
-            forceUniformPadding = true
+            forceUniformPadding = true,
+            customInternalPaddingDp = 16
         )
 
         composeRule.setContent {
@@ -531,12 +562,103 @@ class WidgetsLayoutAndCapsuleTest {
 
         val cardBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
         val contentBounds = composeRule.onNodeWithTag("widget_content_101", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val expectedInset = WIDGET_UNIFORM_PADDING_DP.value
 
-        assertEquals(expectedInset, contentBounds.left.value - cardBounds.left.value, 1f)
-        assertEquals(expectedInset, contentBounds.top.value - cardBounds.top.value, 1f)
-        assertEquals(expectedInset, cardBounds.right.value - contentBounds.right.value, 1f)
-        assertEquals(expectedInset, cardBounds.bottom.value - contentBounds.bottom.value, 1f)
+        assertEquals(cardBounds.left.value, contentBounds.left.value, 1f)
+        assertEquals(cardBounds.top.value, contentBounds.top.value, 1f)
+        assertEquals(cardBounds.right.value, contentBounds.right.value, 1f)
+        assertEquals(cardBounds.bottom.value, contentBounds.bottom.value, 1f)
+    }
+
+    @Test
+    fun `host view overrides padding inside widget container and restores original insets when disabled`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val hostView = NexusAppWidgetHostView(context)
+        fun dpPx(dp: Int): Int = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp.toFloat(),
+            context.resources.displayMetrics
+        ).roundToInt()
+
+        // Pattern A: Outer transparent wrapper + @android:id/background card + single uneven inner wrapper
+        val outerWrapper = FrameLayout(context).apply {
+            setPadding(12, 10, 12, 14)
+        }
+        val bgCard = LinearLayout(context).apply {
+            id = android.R.id.background
+            background = ColorDrawable(AndroidColor.DKGRAY)
+            setPadding(24, 8, 30, 4)
+        }
+        val bgLp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ).apply {
+            setMargins(8, 6, 8, 10)
+        }
+        val innerWrapper = LinearLayout(context).apply {
+            setPadding(16, 4, 20, 12)
+        }
+        innerWrapper.addView(TextView(context).apply { text = "Tasks" })
+        bgCard.addView(innerWrapper)
+        outerWrapper.addView(bgCard, bgLp)
+        hostView.addView(outerWrapper)
+
+        // Apply 12dp inside widget container
+        hostView.setWidgetInternalPaddingDp(12)
+        val pad12 = dpPx(12)
+        assertEquals(0, hostView.paddingLeft)
+        assertEquals(0, hostView.paddingTop)
+        assertEquals(0, outerWrapper.paddingLeft)
+        assertEquals(0, outerWrapper.paddingBottom)
+        assertEquals(0, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
+        assertEquals(0, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin)
+        assertEquals(pad12, bgCard.paddingLeft)
+        assertEquals(pad12, bgCard.paddingTop)
+        assertEquals(pad12, bgCard.paddingRight)
+        assertEquals(pad12, bgCard.paddingBottom)
+        assertEquals(0, innerWrapper.paddingLeft)
+        assertEquals(0, innerWrapper.paddingBottom)
+
+        // Adjust to 0dp edge-to-edge inside card
+        hostView.setWidgetInternalPaddingDp(0)
+        assertEquals(0, bgCard.paddingLeft)
+        assertEquals(0, bgCard.paddingTop)
+        assertEquals(0, bgCard.paddingRight)
+        assertEquals(0, bgCard.paddingBottom)
+
+        // Restore original uneven padding & margins when turned off
+        hostView.setWidgetInternalPaddingDp(null)
+        assertEquals(12, outerWrapper.paddingLeft)
+        assertEquals(14, outerWrapper.paddingBottom)
+        assertEquals(8, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
+        assertEquals(10, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin)
+        assertEquals(24, bgCard.paddingLeft)
+        assertEquals(8, bgCard.paddingTop)
+        assertEquals(30, bgCard.paddingRight)
+        assertEquals(4, bgCard.paddingBottom)
+        assertEquals(16, innerWrapper.paddingLeft)
+        assertEquals(12, innerWrapper.paddingBottom)
+
+        // Pattern B: Sibling ImageView(@android:id/background) + content LinearLayout inside FrameLayout
+        val glanceHost = NexusAppWidgetHostView(context)
+        val glanceRoot = FrameLayout(context).apply { setPadding(6, 6, 6, 6) }
+        val glanceBg = ImageView(context).apply {
+            id = android.R.id.background
+            setImageDrawable(ColorDrawable(AndroidColor.DKGRAY))
+        }
+        val glanceContent = LinearLayout(context).apply { setPadding(22, 8, 10, 26) }
+        glanceContent.addView(TextView(context).apply { text = "Weather" })
+        glanceRoot.addView(glanceBg)
+        glanceRoot.addView(glanceContent)
+        glanceHost.addView(glanceRoot)
+
+        glanceHost.setWidgetInternalPaddingDp(16)
+        val pad16 = dpPx(16)
+        assertEquals(0, glanceRoot.paddingLeft)
+        assertEquals(0, glanceBg.paddingLeft)
+        assertEquals(pad16, glanceContent.paddingLeft)
+        assertEquals(pad16, glanceContent.paddingTop)
+        assertEquals(pad16, glanceContent.paddingRight)
+        assertEquals(pad16, glanceContent.paddingBottom)
     }
 
     @Test
