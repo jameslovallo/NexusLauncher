@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -272,7 +273,13 @@ private fun ExpressiveCapsuleTabs(
                 .width(slotWidth * MainLibraryTab.entries.size)
                 .fillMaxHeight()
         ) {
-            // Sliding M3 Expressive capsule pill indicator
+            // Sliding M3 Expressive capsule outline indicator (one tonal step above Games surface)
+            val gamesBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+            val indicatorStrokeColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+                lerp(gamesBackground, MaterialTheme.colorScheme.onSurface, 0.08f)
+            } else {
+                MaterialTheme.colorScheme.surfaceBright
+            }
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -297,7 +304,7 @@ private fun ExpressiveCapsuleTabs(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f))
+                        .border(1.5.dp, indicatorStrokeColor, CircleShape)
                         .testTag("nav_capsule_indicator")
                 )
             }
@@ -309,8 +316,8 @@ private fun ExpressiveCapsuleTabs(
                 CapsuleTabButton(
                     index = MainLibraryTab.WIDGETS.ordinal,
                     resolvedProgress = resolvedProgress,
-                    activeIcon = WidgetsTabIcon,
-                    inactiveIcon = WidgetsTabIcon,
+                    activeIcon = ViewGridPlusRoundedIcon,
+                    inactiveIcon = ViewGridPlusOutlineRoundedIcon,
                     contentDescription = "Widgets",
                     isSelected = currentTab == MainLibraryTab.WIDGETS,
                     showFocusEffects = showFocusEffects,
@@ -321,8 +328,8 @@ private fun ExpressiveCapsuleTabs(
                 CapsuleTabButton(
                     index = MainLibraryTab.APPS.ordinal,
                     resolvedProgress = resolvedProgress,
-                    activeIcon = Icons.Filled.Apps,
-                    inactiveIcon = Icons.Filled.Apps,
+                    activeIcon = ListBoxIcon,
+                    inactiveIcon = ListBoxOutlineIcon,
                     contentDescription = "Apps",
                     isSelected = currentTab == MainLibraryTab.APPS,
                     showFocusEffects = showFocusEffects,
@@ -333,8 +340,8 @@ private fun ExpressiveCapsuleTabs(
                 CapsuleTabButton(
                     index = MainLibraryTab.GAMES.ordinal,
                     resolvedProgress = resolvedProgress,
-                    activeIcon = StadiaControllerIcon,
-                    inactiveIcon = StadiaControllerIcon,
+                    activeIcon = GamepadCircleIcon,
+                    inactiveIcon = GamepadCircleOutlineIcon,
                     contentDescription = "Games",
                     isSelected = currentTab == MainLibraryTab.GAMES,
                     showFocusEffects = showFocusEffects,

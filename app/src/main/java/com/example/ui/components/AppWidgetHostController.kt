@@ -49,40 +49,97 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 
     private var hasPerformedLongPress = false
+    private var isTouchTracking = false
     private var downX = 0f
     private var downY = 0f
     private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val directionalCancelSlop = (touchSlop * 0.6f).coerceAtLeast(1f)
+    internal val longPressTimeoutMs = maxOf(
+        android.view.ViewConfiguration.getLongPressTimeout().toLong() + 200L,
+        600L
+    )
     private val longPressRunnable = Runnable {
-        if (!hasPerformedLongPress && isAttachedToWindow) {
+        if (isTouchTracking && !hasPerformedLongPress && isAttachedToWindow) {
             hasPerformedLongPress = true
+            isTouchTracking = false
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             onWidgetLongPress?.invoke()
         }
     }
 
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> {
+    private fun cancelPendingLongPress() {
+        isTouchTracking = false
+        removeCallbacks(longPressRunnable)
+    }
+
+    private val gestureDetector = android.view.GestureDetector(
+        context,
+        object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent): Boolean {
                 hasPerformedLongPress = false
-                downX = ev.x
-                downY = ev.y
-                if (onWidgetLongPress != null) {
-                    postDelayed(
-                        longPressRunnable,
-                        android.view.ViewConfiguration.getLongPressTimeout().toLong()
-                    )
+                if (e.pointerCount == 1 && onWidgetLongPress != null) {
+                    isTouchTracking = true
+                    downX = e.x
+                    downY = e.y
+                    removeCallbacks(longPressRunnable)
+                    postDelayed(longPressRunnable, longPressTimeoutMs)
+                } else {
+                    cancelPendingLongPress()
                 }
+                return false
+            }
+
+            override fun onScroll(
+                e1: android.view.MotionEvent?,
+                e2: android.view.MotionEvent,
+                distanceX: Float,
+                distanceY: Float
+            ): Boolean {
+                cancelPendingLongPress()
+                return false
+            }
+
+            override fun onFling(
+                e1: android.view.MotionEvent?,
+                e2: android.view.MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                cancelPendingLongPress()
+                return false
+            }
+
+            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
+                cancelPendingLongPress()
+                return false
+            }
+        }
+    ).apply {
+        setIsLongpressEnabled(false)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        gestureDetector.onTouchEvent(ev)
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+                cancelPendingLongPress()
             }
             android.view.MotionEvent.ACTION_MOVE -> {
-                val dx = ev.x - downX
-                val dy = ev.y - downY
-                if (dx * dx + dy * dy > touchSlop * touchSlop) {
-                    removeCallbacks(longPressRunnable)
+                if (isTouchTracking) {
+                    if (ev.pointerCount > 1) {
+                        cancelPendingLongPress()
+                    } else {
+                        val dx = ev.x - downX
+                        val dy = ev.y - downY
+                        if (dx * dx + dy * dy > directionalCancelSlop * directionalCancelSlop) {
+                            cancelPendingLongPress()
+                        }
+                    }
                 }
             }
             android.view.MotionEvent.ACTION_UP,
             android.view.MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(longPressRunnable)
+                cancelPendingLongPress()
             }
         }
         return if (hasPerformedLongPress) {
@@ -97,8 +154,13 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         }
     }
 
+    override fun cancelLongPress() {
+        cancelPendingLongPress()
+        super.cancelLongPress()
+    }
+
     override fun onDetachedFromWindow() {
-        removeCallbacks(longPressRunnable)
+        cancelPendingLongPress()
         super.onDetachedFromWindow()
     }
 

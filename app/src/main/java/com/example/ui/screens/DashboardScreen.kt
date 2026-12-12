@@ -1568,47 +1568,51 @@ fun DashboardScreen(
 
             // Widget Long-Press Actions Dialog
             widgetActionTarget?.let { target ->
+                val activeTarget = placedWidgets.firstOrNull { it.appWidgetId == target.appWidgetId } ?: target
                 val context = LocalContext.current
                 val density = LocalDensity.current
                 val hostController = remember(context) { AppWidgetHostController.get(context) }
-                val info = remember(target.appWidgetId, hostController) {
-                    hostController.getAppWidgetInfoSafe(target.appWidgetId)
+                val info = remember(activeTarget.appWidgetId, hostController) {
+                    hostController.getAppWidgetInfoSafe(activeTarget.appWidgetId)
                 }
                 val caps = remember(info, density.density) {
                     info?.let { WidgetCapabilities.fromProviderInfo(it, density.density) }
                 }
-                val idx = placedWidgets.indexOfFirst { it.appWidgetId == target.appWidgetId }
+                val idx = placedWidgets.indexOfFirst { it.appWidgetId == activeTarget.appWidgetId }
                 WidgetActionsDialog(
-                    widget = target,
+                    widget = activeTarget,
                     canMoveEarlier = idx > 0,
                     canMoveLater = idx in 0 until placedWidgets.lastIndex,
                     canResizeVertically = canResizeWidgetVertically(caps),
                     isReconfigurable = info != null && hostController.isReconfigurable(info),
                     onMoveEarlier = {
-                        viewModel.movePlacedWidget(target.appWidgetId, -1)
+                        viewModel.movePlacedWidget(activeTarget.appWidgetId, -1)
                         widgetActionTarget = null
                     },
                     onMoveLater = {
-                        viewModel.movePlacedWidget(target.appWidgetId, 1)
+                        viewModel.movePlacedWidget(activeTarget.appWidgetId, 1)
                         widgetActionTarget = null
                     },
                     onResizeVertically = {
-                        resizingWidgetId = target.appWidgetId
+                        resizingWidgetId = activeTarget.appWidgetId
                         widgetActionTarget = null
+                    },
+                    onToggleUniformPadding = { enabled ->
+                        viewModel.setPlacedWidgetUniformPadding(activeTarget.appWidgetId, enabled)
                     },
                     onReconfigure = {
                         val activity = context.findActivity()
                         widgetActionTarget = null
                         if (activity != null) {
-                            hostController.launchConfigureActivity(activity, target.appWidgetId) {}
+                            hostController.launchConfigureActivity(activity, activeTarget.appWidgetId) {}
                         }
                     },
                     onRemove = {
-                        if (resizingWidgetId == target.appWidgetId) {
+                        if (resizingWidgetId == activeTarget.appWidgetId) {
                             resizingWidgetId = null
                         }
-                        hostController.deleteAppWidgetIdSafe(target.appWidgetId)
-                        viewModel.removePlacedWidget(target.appWidgetId)
+                        hostController.deleteAppWidgetIdSafe(activeTarget.appWidgetId)
+                        viewModel.removePlacedWidget(activeTarget.appWidgetId)
                         widgetActionTarget = null
                     },
                     onDismiss = { widgetActionTarget = null }

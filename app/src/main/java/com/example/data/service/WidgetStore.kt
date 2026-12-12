@@ -17,7 +17,8 @@ data class PlacedWidget(
     val providerPackage: String,
     val providerClass: String,
     val label: String,
-    val customHeightDp: Int? = null
+    val customHeightDp: Int? = null,
+    val forceUniformPadding: Boolean = false
 )
 
 /**
@@ -72,6 +73,7 @@ data class WidgetSizingSpec(
  */
 val PIXEL_8_WIDGET_BASE_WIDTH = 390.dp
 val WIDGET_GRID_SPACING = 16.dp
+val WIDGET_UNIFORM_PADDING_DP = 12.dp
 
 /**
  * Phones stack widgets vertically at full width; tablets, foldables (unfolded), and TVs
@@ -301,13 +303,15 @@ class WidgetStore(
                     val id = obj.optInt("id", -1)
                     if (id < 0) continue
                     val customHeight = obj.optInt("heightDp", -1).takeIf { it > 0 }
+                    val uniformPadding = obj.optBoolean("uniformPadding", false)
                     add(
                         PlacedWidget(
                             appWidgetId = id,
                             providerPackage = obj.optString("pkg"),
                             providerClass = obj.optString("cls"),
                             label = obj.optString("label"),
-                            customHeightDp = customHeight
+                            customHeightDp = customHeight,
+                            forceUniformPadding = uniformPadding
                         )
                     )
                 }
@@ -325,6 +329,7 @@ class WidgetStore(
                     put("cls", w.providerClass)
                     put("label", w.label)
                     w.customHeightDp?.let { put("heightDp", it) }
+                    if (w.forceUniformPadding) put("uniformPadding", true)
                 }
             )
         }

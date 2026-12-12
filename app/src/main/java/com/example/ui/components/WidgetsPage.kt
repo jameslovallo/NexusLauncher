@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.Padding
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
@@ -75,6 +77,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -104,6 +107,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -117,6 +121,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import com.example.data.service.PlacedWidget
 import com.example.data.service.WIDGET_GRID_SPACING
+import com.example.data.service.WIDGET_UNIFORM_PADDING_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetSizingSpec
 import com.example.data.service.canResizeWidgetVertically
@@ -319,23 +324,41 @@ fun WidgetsPage(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val contentMod = if (sizing.coversFullContainer) {
-                                        Modifier.fillMaxSize()
+                                    val innerPadding = if (widget.forceUniformPadding) WIDGET_UNIFORM_PADDING_DP else 0.dp
+                                    val contentShape = if (widget.forceUniformPadding) {
+                                        RoundedCornerShape((widgetCornerRadius - WIDGET_UNIFORM_PADDING_DP).coerceAtLeast(12.dp))
                                     } else {
-                                        Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
+                                        shape
+                                    }
+                                    val paddedWidth = (sizing.targetWidthDp - innerPadding * 2).coerceAtLeast(48.dp)
+                                    val paddedHeight = (sizing.targetHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
+                                    val paddedDisplayHeight = (displayHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
+                                    val contentMod = if (sizing.coversFullContainer) {
+                                        Modifier.fillMaxSize().padding(innerPadding)
+                                    } else {
+                                        Modifier.padding(innerPadding).size(width = paddedWidth, height = paddedDisplayHeight)
                                     }
                                     Box(
                                         modifier = contentMod
-                                            .clip(shape)
+                                            .clip(contentShape)
                                             .testTag("widget_content_${widget.appWidgetId}"),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (widgetContentSlot != null) {
-                                            widgetContentSlot(widget, displaySizing)
+                                            widgetContentSlot(
+                                                widget,
+                                                displaySizing.copy(
+                                                    targetWidthDp = paddedWidth,
+                                                    targetHeightDp = paddedDisplayHeight
+                                                )
+                                            )
                                         } else {
                                             DefaultHostedWidgetContent(
                                                 widget = widget,
-                                                sizing = sizing,
+                                                sizing = sizing.copy(
+                                                    targetWidthDp = paddedWidth,
+                                                    targetHeightDp = paddedHeight
+                                                ),
                                                 hostController = hostController,
                                                 interactionSource = interaction,
                                                 onLongClick = { onWidgetLongClick(widget) }
@@ -506,23 +529,41 @@ fun WidgetsPage(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val contentMod = if (displayCoversFull) {
-                                        Modifier.fillMaxSize()
+                                    val innerPadding = if (widget.forceUniformPadding) WIDGET_UNIFORM_PADDING_DP else 0.dp
+                                    val contentShape = if (widget.forceUniformPadding) {
+                                        RoundedCornerShape((widgetCornerRadius - WIDGET_UNIFORM_PADDING_DP).coerceAtLeast(12.dp))
                                     } else {
-                                        Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
+                                        squareShape
+                                    }
+                                    val paddedWidth = (sizing.targetWidthDp - innerPadding * 2).coerceAtLeast(48.dp)
+                                    val paddedHeight = (sizing.targetHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
+                                    val paddedDisplayHeight = (displayHeightDp - innerPadding * 2).coerceAtLeast(48.dp)
+                                    val contentMod = if (displayCoversFull) {
+                                        Modifier.fillMaxSize().padding(innerPadding)
+                                    } else {
+                                        Modifier.padding(innerPadding).size(width = paddedWidth, height = paddedDisplayHeight)
                                     }
                                     Box(
                                         modifier = contentMod
-                                            .clip(squareShape)
+                                            .clip(contentShape)
                                             .testTag("widget_content_${widget.appWidgetId}"),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (widgetContentSlot != null) {
-                                            widgetContentSlot(widget, displaySizing)
+                                            widgetContentSlot(
+                                                widget,
+                                                displaySizing.copy(
+                                                    targetWidthDp = paddedWidth,
+                                                    targetHeightDp = paddedDisplayHeight
+                                                )
+                                            )
                                         } else {
                                             DefaultHostedWidgetContent(
                                                 widget = widget,
-                                                sizing = sizing,
+                                                sizing = sizing.copy(
+                                                    targetWidthDp = paddedWidth,
+                                                    targetHeightDp = paddedHeight
+                                                ),
                                                 hostController = hostController,
                                                 interactionSource = interaction,
                                                 onLongClick = { onWidgetLongClick(widget) }
@@ -921,6 +962,7 @@ fun WidgetActionsDialog(
     onMoveEarlier: () -> Unit,
     onMoveLater: () -> Unit,
     onResizeVertically: () -> Unit = {},
+    onToggleUniformPadding: (Boolean) -> Unit = {},
     onReconfigure: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
@@ -960,6 +1002,14 @@ fun WidgetActionsDialog(
                         testTag = "widget_action_resize"
                     )
                 }
+                WidgetToggleActionRow(
+                    icon = Icons.Default.Padding,
+                    label = "Uniform Padding",
+                    subtitle = "Force ${WIDGET_UNIFORM_PADDING_DP.value.roundToInt()}dp inset on all sides",
+                    checked = widget.forceUniformPadding,
+                    onCheckedChange = onToggleUniformPadding,
+                    testTag = "widget_action_uniform_padding"
+                )
                 if (isReconfigurable) {
                     WidgetActionRow(
                         icon = Icons.Default.Tune,
@@ -984,6 +1034,57 @@ fun WidgetActionsDialog(
             }
         }
     )
+}
+
+@Composable
+private fun WidgetToggleActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null
+        )
+    }
 }
 
 @Composable

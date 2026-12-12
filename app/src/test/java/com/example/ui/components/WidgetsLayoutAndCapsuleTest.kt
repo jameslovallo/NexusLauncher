@@ -2,6 +2,9 @@ package com.example.ui.components
 
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.service.PlacedWidget
+import com.example.data.service.WIDGET_UNIFORM_PADDING_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetStore
 import com.example.data.service.canResizeWidgetVertically
@@ -34,8 +38,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -437,5 +444,142 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.runOnIdle { showResizable = false }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_action_resize").assertDoesNotExist()
+    }
+
+    @Test
+    fun `widget store persists forceUniformPadding and dialog toggles it`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("widget_store_padding_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = WidgetStore(prefs)
+
+        store.saveWidgets(
+            listOf(
+                PlacedWidget(21, "com.a", "ClsA", "Tasks", forceUniformPadding = true),
+                PlacedWidget(22, "com.b", "ClsB", "Calendar", forceUniformPadding = false)
+            )
+        )
+        val loaded = store.loadWidgets()
+        assertEquals(2, loaded.size)
+        assertTrue(loaded[0].forceUniformPadding)
+        assertFalse(loaded[1].forceUniformPadding)
+
+        var toggledTo: Boolean? = null
+        var currentWidget by mutableStateOf(loaded[1])
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetActionsDialog(
+                    widget = currentWidget,
+                    canMoveEarlier = false,
+                    canMoveLater = false,
+                    isReconfigurable = false,
+                    onMoveEarlier = {},
+                    onMoveLater = {},
+                    onToggleUniformPadding = { enabled ->
+                        toggledTo = enabled
+                        currentWidget = currentWidget.copy(forceUniformPadding = enabled)
+                    },
+                    onReconfigure = {},
+                    onRemove = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_action_uniform_padding").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_action_uniform_padding").performClick()
+        assertEquals(true, toggledTo)
+        assertTrue(currentWidget.forceUniformPadding)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `uniform padding insets widget content evenly on all four sides`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 250.dp,
+                minHeightDp = 160.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        val widget = PlacedWidget(
+            appWidgetId = 101,
+            providerPackage = "com.example.w1",
+            providerClass = "WidgetOne",
+            label = "UniformPadded",
+            forceUniformPadding = true
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = listOf(widget),
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onWidgetLongClick = {},
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { w, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(w.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("widget_content_101", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val expectedInset = WIDGET_UNIFORM_PADDING_DP.value
+
+        assertEquals(expectedInset, contentBounds.left.value - cardBounds.left.value, 1f)
+        assertEquals(expectedInset, contentBounds.top.value - cardBounds.top.value, 1f)
+        assertEquals(expectedInset, cardBounds.right.value - contentBounds.right.value, 1f)
+        assertEquals(expectedInset, cardBounds.bottom.value - contentBounds.bottom.value, 1f)
+    }
+
+    @Test
+    fun `host view ignores directional swipes and uses raised hold threshold before opening context menu`() {
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible().get()
+        val hostView = NexusAppWidgetHostView(activity)
+        activity.setContentView(hostView)
+        var longPressCount = 0
+        hostView.onWidgetLongPress = { longPressCount++ }
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        looper.idle()
+        assertTrue(hostView.isAttachedToWindow)
+
+        // 1. Touch down then move horizontally > 0.6 * touchSlop: must NOT open context menu even after 1s
+        val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
+        val t0 = SystemClock.uptimeMillis()
+        val downSwipe = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        hostView.dispatchTouchEvent(downSwipe)
+        downSwipe.recycle()
+
+        val moveSwipe = MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_MOVE, 100f + touchSlop, 100f, 0)
+        hostView.dispatchTouchEvent(moveSwipe)
+        moveSwipe.recycle()
+
+        looper.idleFor(1000, TimeUnit.MILLISECONDS)
+        assertEquals(0, longPressCount)
+
+        val upSwipe = MotionEvent.obtain(t0, t0 + 80, MotionEvent.ACTION_UP, 100f + touchSlop * 2f, 100f, 0)
+        hostView.dispatchTouchEvent(upSwipe)
+        upSwipe.recycle()
+
+        // 2. Stationary hold for standard system timeout must NOT fire yet, then fires at raised threshold
+        val defaultTimeout = ViewConfiguration.getLongPressTimeout().toLong()
+        assertTrue(hostView.longPressTimeoutMs > defaultTimeout)
+        val t1 = SystemClock.uptimeMillis()
+        val downHold = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        hostView.dispatchTouchEvent(downHold)
+        downHold.recycle()
+
+        looper.idleFor(defaultTimeout + 20L, TimeUnit.MILLISECONDS)
+        assertEquals(0, longPressCount)
+
+        looper.idleFor(hostView.longPressTimeoutMs - defaultTimeout + 50L, TimeUnit.MILLISECONDS)
+        assertEquals(1, longPressCount)
     }
 }
