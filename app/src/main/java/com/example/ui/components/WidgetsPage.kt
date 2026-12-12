@@ -983,9 +983,9 @@ fun WidgetActionsDialog(
                     icon = Icons.Default.Padding,
                     label = "Uniform Padding",
                     subtitle = if (activePaddingDp != null) {
-                        "${activePaddingDp}dp inside widget container"
+                        "${activePaddingDp}dp inner padding, widget background stripped"
                     } else {
-                        "Use widget's default padding"
+                        "Use widget's default padding & background"
                     },
                     checked = activePaddingDp != null,
                     onCheckedChange = onToggleUniformPadding,

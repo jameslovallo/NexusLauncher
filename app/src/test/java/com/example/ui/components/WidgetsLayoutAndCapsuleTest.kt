@@ -583,9 +583,11 @@ class WidgetsLayoutAndCapsuleTest {
         val outerWrapper = FrameLayout(context).apply {
             setPadding(12, 10, 12, 14)
         }
+        val originalCardBg = ColorDrawable(AndroidColor.DKGRAY)
         val bgCard = LinearLayout(context).apply {
             id = android.R.id.background
-            background = ColorDrawable(AndroidColor.DKGRAY)
+            background = originalCardBg
+            clipToOutline = true
             setPadding(24, 8, 30, 4)
         }
         val bgLp = FrameLayout.LayoutParams(
@@ -602,7 +604,7 @@ class WidgetsLayoutAndCapsuleTest {
         outerWrapper.addView(bgCard, bgLp)
         hostView.addView(outerWrapper)
 
-        // Apply 12dp inside widget container
+        // Apply 12dp inside widget container and strip background + corner outline
         hostView.setWidgetInternalPaddingDp(12)
         val pad12 = dpPx(12)
         assertEquals(0, hostView.paddingLeft)
@@ -611,6 +613,8 @@ class WidgetsLayoutAndCapsuleTest {
         assertEquals(0, outerWrapper.paddingBottom)
         assertEquals(0, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
         assertEquals(0, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin)
+        assertEquals(null, bgCard.background)
+        assertFalse(bgCard.clipToOutline)
         assertEquals(pad12, bgCard.paddingLeft)
         assertEquals(pad12, bgCard.paddingTop)
         assertEquals(pad12, bgCard.paddingRight)
@@ -624,13 +628,16 @@ class WidgetsLayoutAndCapsuleTest {
         assertEquals(0, bgCard.paddingTop)
         assertEquals(0, bgCard.paddingRight)
         assertEquals(0, bgCard.paddingBottom)
+        assertEquals(null, bgCard.background)
 
-        // Restore original uneven padding & margins when turned off
+        // Restore original uneven padding, margins, background, and outline clipping when turned off
         hostView.setWidgetInternalPaddingDp(null)
         assertEquals(12, outerWrapper.paddingLeft)
         assertEquals(14, outerWrapper.paddingBottom)
         assertEquals(8, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
         assertEquals(10, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin)
+        assertEquals(originalCardBg, bgCard.background)
+        assertTrue(bgCard.clipToOutline)
         assertEquals(24, bgCard.paddingLeft)
         assertEquals(8, bgCard.paddingTop)
         assertEquals(30, bgCard.paddingRight)
@@ -641,9 +648,11 @@ class WidgetsLayoutAndCapsuleTest {
         // Pattern B: Sibling ImageView(@android:id/background) + content LinearLayout inside FrameLayout
         val glanceHost = NexusAppWidgetHostView(context)
         val glanceRoot = FrameLayout(context).apply { setPadding(6, 6, 6, 6) }
+        val originalGlanceBg = ColorDrawable(AndroidColor.DKGRAY)
         val glanceBg = ImageView(context).apply {
             id = android.R.id.background
-            setImageDrawable(ColorDrawable(AndroidColor.DKGRAY))
+            clipToOutline = true
+            setImageDrawable(originalGlanceBg)
         }
         val glanceContent = LinearLayout(context).apply { setPadding(22, 8, 10, 26) }
         glanceContent.addView(TextView(context).apply { text = "Weather" })
@@ -655,10 +664,16 @@ class WidgetsLayoutAndCapsuleTest {
         val pad16 = dpPx(16)
         assertEquals(0, glanceRoot.paddingLeft)
         assertEquals(0, glanceBg.paddingLeft)
+        assertEquals(null, glanceBg.drawable)
+        assertFalse(glanceBg.clipToOutline)
         assertEquals(pad16, glanceContent.paddingLeft)
         assertEquals(pad16, glanceContent.paddingTop)
         assertEquals(pad16, glanceContent.paddingRight)
         assertEquals(pad16, glanceContent.paddingBottom)
+
+        glanceHost.setWidgetInternalPaddingDp(null)
+        assertEquals(originalGlanceBg, glanceBg.drawable)
+        assertTrue(glanceBg.clipToOutline)
     }
 
     @Test

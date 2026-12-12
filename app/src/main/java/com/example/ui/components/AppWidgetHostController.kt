@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
@@ -16,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.RemoteViews
 import androidx.core.view.children
 import java.util.WeakHashMap
@@ -30,10 +32,10 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     internal var lastUpdatedWidthDp: Int = -1
     internal var lastUpdatedHeightDp: Int = -1
     internal var internalPaddingOverrideDp: Int? = null
-    private val originalInsets = WeakHashMap<View, OriginalViewInsets>()
+    private val originalInsets = WeakHashMap<View, OriginalViewOverrides>()
     var onWidgetLongPress: (() -> Unit)? = null
 
-    private data class OriginalViewInsets(
+    private data class OriginalViewOverrides(
         val paddingLeft: Int,
         val paddingTop: Int,
         val paddingRight: Int,
@@ -41,7 +43,12 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         val marginLeft: Int?,
         val marginTop: Int?,
         val marginRight: Int?,
-        val marginBottom: Int?
+        val marginBottom: Int?,
+        val background: Drawable?,
+        var backgroundStripped: Boolean,
+        val imageDrawable: Drawable?,
+        var imageStripped: Boolean,
+        val clipToOutline: Boolean
     )
 
     init {
@@ -221,12 +228,22 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             }
         }
         super.onLayout(changed, left, top, right, bottom)
+        // Android 12+ AppWidgetHostView.onLayout re-enforces corner radius outline clipping on
+        // @android:id/background; re-strip it after layout when uniform override is enabled.
+        if (internalPaddingOverrideDp != null) {
+            getChildAt(0)?.let { root ->
+                if (root.clipToOutline) root.clipToOutline = false
+                findWidgetBackgroundView(root)?.let { bgView ->
+                    stripViewBackgroundAndOutline(bgView)
+                }
+            }
+        }
     }
 
-    private fun captureOriginalInsets(view: View): OriginalViewInsets {
+    private fun captureOriginalOverrides(view: View): OriginalViewOverrides {
         return originalInsets.getOrPut(view) {
             val mlp = view.layoutParams as? ViewGroup.MarginLayoutParams
-            OriginalViewInsets(
+            OriginalViewOverrides(
                 paddingLeft = view.paddingLeft,
                 paddingTop = view.paddingTop,
                 paddingRight = view.paddingRight,
@@ -234,8 +251,28 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                 marginLeft = mlp?.leftMargin,
                 marginTop = mlp?.topMargin,
                 marginRight = mlp?.rightMargin,
-                marginBottom = mlp?.bottomMargin
+                marginBottom = mlp?.bottomMargin,
+                background = view.background,
+                backgroundStripped = false,
+                imageDrawable = (view as? ImageView)?.drawable,
+                imageStripped = false,
+                clipToOutline = view.clipToOutline
             )
+        }
+    }
+
+    private fun stripViewBackgroundAndOutline(view: View) {
+        val orig = captureOriginalOverrides(view)
+        if (view.background != null) {
+            orig.backgroundStripped = true
+            view.background = null
+        }
+        if (view is ImageView && view.drawable != null) {
+            orig.imageStripped = true
+            view.setImageDrawable(null)
+        }
+        if (view.clipToOutline) {
+            view.clipToOutline = false
         }
     }
 
@@ -286,6 +323,15 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                             orig.marginBottom
                         )
                     }
+                    if (orig.backgroundStripped && view.background !== orig.background) {
+                        view.background = orig.background
+                    }
+                    if (orig.imageStripped && view is ImageView && view.drawable !== orig.imageDrawable) {
+                        view.setImageDrawable(orig.imageDrawable)
+                    }
+                    if (view.clipToOutline != orig.clipToOutline) {
+                        view.clipToOutline = orig.clipToOutline
+                    }
                 }
                 originalInsets.clear()
                 requestLayout()
@@ -300,9 +346,12 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             resources.displayMetrics
         ).roundToInt().coerceAtLeast(0)
 
-        // Ensure the inflated widget root fills the host view edge-to-edge.
-        captureOriginalInsets(root)
+        // Ensure the inflated widget root fills the host view edge-to-edge without outline clipping.
+        captureOriginalOverrides(root)
         setViewMarginsIfNeeded(root, 0, 0, 0, 0)
+        if (root.clipToOutline) {
+            root.clipToOutline = false
+        }
 
         val bgView = findWidgetBackgroundView(root)
         if (bgView != null) {
@@ -310,32 +359,38 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             var ancestor = bgView.parent as? View
             while (ancestor != null && ancestor !== this) {
                 if (ancestor is ViewGroup && ancestor.background == null) {
-                    captureOriginalInsets(ancestor)
+                    captureOriginalOverrides(ancestor)
                     setViewPaddingIfNeeded(ancestor, 0, 0, 0, 0)
                     setViewMarginsIfNeeded(ancestor, 0, 0, 0, 0)
+                    if (ancestor.clipToOutline) {
+                        ancestor.clipToOutline = false
+                    }
                 }
                 ancestor = ancestor.parent as? View
             }
             if (bgView !== root) {
-                captureOriginalInsets(bgView)
+                captureOriginalOverrides(bgView)
                 setViewMarginsIfNeeded(bgView, 0, 0, 0, 0)
             }
 
+            // Strip the widget's own background and corner radius clipping so our host card frames it cleanly.
+            stripViewBackgroundAndOutline(bgView)
+
             if (bgView is ViewGroup) {
-                captureOriginalInsets(bgView)
+                captureOriginalOverrides(bgView)
                 setViewPaddingIfNeeded(bgView, padPx, padPx, padPx, padPx)
                 clearStructuralWrapperPadding(bgView)
             } else {
-                // Background is a sibling drawable/ImageView (e.g. Glance @android:id/background):
-                // keep the background full-bleed on parent and pad its content siblings instead.
+                // Background was a sibling drawable/ImageView (e.g. Glance @android:id/background):
+                // keep parent unpadded and pad its content siblings directly.
                 val parent = bgView.parent as? ViewGroup
                 if (parent != null && parent !== this) {
-                    captureOriginalInsets(parent)
+                    captureOriginalOverrides(parent)
                     setViewPaddingIfNeeded(parent, 0, 0, 0, 0)
                     for (i in 0 until parent.childCount) {
                         val sibling = parent.getChildAt(i)
                         if (sibling !== bgView && sibling.visibility != View.GONE) {
-                            captureOriginalInsets(sibling)
+                            captureOriginalOverrides(sibling)
                             setViewMarginsIfNeeded(sibling, 0, 0, 0, 0)
                             setViewPaddingIfNeeded(sibling, padPx, padPx, padPx, padPx)
                             if (sibling is ViewGroup) {
@@ -358,9 +413,12 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         var current: ViewGroup = container
         repeat(2) {
             val wrapper = singleVisibleStructuralWrapper(current) ?: return
-            captureOriginalInsets(wrapper)
+            captureOriginalOverrides(wrapper)
             setViewPaddingIfNeeded(wrapper, 0, 0, 0, 0)
             setViewMarginsIfNeeded(wrapper, 0, 0, 0, 0)
+            if (wrapper.clipToOutline) {
+                wrapper.clipToOutline = false
+            }
             current = wrapper
         }
     }
