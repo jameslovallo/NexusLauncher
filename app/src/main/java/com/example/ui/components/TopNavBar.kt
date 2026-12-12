@@ -54,6 +54,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -296,8 +297,18 @@ private fun ExpressiveCapsuleTabs(
     val context = LocalContext.current
     val wallpaperColors = rememberWallpaperColors(context)
     val colorScheme = MaterialTheme.colorScheme
-    // Fully opaque surface whenever scrollable content can move underneath (Widgets, App Drawer, Games).
-    val opaqueScrollColor = colorScheme.surfaceBright
+    val isLightSurface = colorScheme.surface.luminance() > 0.5f
+    // Raised one tonal step above surfaceBright so the opaque capsule lifts cleanly off all scrolled pages.
+    val opaqueScrollColor = if (isLightSurface) {
+        colorScheme.surfaceBright
+    } else {
+        lerp(colorScheme.surfaceBright, colorScheme.surfaceTint, 0.12f)
+    }
+    val indicatorFillColor = if (isLightSurface) {
+        colorScheme.secondaryContainer
+    } else {
+        lerp(colorScheme.secondaryContainer, colorScheme.onSecondaryContainer, 0.16f)
+    }
     val wallpaperPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
         wallpaperColors?.primaryColor?.toArgb()?.let(::Color)
     } else {
@@ -365,7 +376,7 @@ private fun ExpressiveCapsuleTabs(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                        .background(indicatorFillColor, CircleShape)
                         .testTag("nav_capsule_indicator")
                 )
             }
