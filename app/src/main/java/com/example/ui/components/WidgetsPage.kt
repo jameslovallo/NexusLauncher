@@ -98,6 +98,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -139,7 +140,6 @@ import com.example.data.service.resolveWidgetVerticalResizeRange
 import kotlin.math.roundToInt
 
 private val DEFAULT_WIDGET_CARD_CORNER_RADIUS = 28.dp
-private val WIDGET_GRID_TONAL_ELEVATION = 3.dp
 private const val WIDGET_RESIZE_STEP_DP = 36
 
 /**
@@ -283,8 +283,12 @@ fun WidgetsPage(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 shape = shape,
-                                tonalElevation = WIDGET_GRID_TONAL_ELEVATION,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
+                                tonalElevation = 0.dp,
+                                color = lerp(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    0.6f
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(displayHeightDp)
@@ -470,8 +474,12 @@ fun WidgetsPage(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 shape = squareShape,
-                                tonalElevation = WIDGET_GRID_TONAL_ELEVATION,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                tonalElevation = 0.dp,
+                                color = lerp(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    0.6f
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(cellSize)
