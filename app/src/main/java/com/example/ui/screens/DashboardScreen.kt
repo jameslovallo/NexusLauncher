@@ -109,6 +109,9 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -736,6 +739,18 @@ fun DashboardScreen(
 
     val appsScrimColor = MaterialTheme.colorScheme.background
     val gamesScrimColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    // A more saturated variant of the same Monet tonal surface. In dark themes we push the
+    // tone toward black so light bar icons stay legible; in light themes we push it toward
+    // white for the mirrored effect under the dark bar icons.
+    val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val topBarGradientColor = if (lightSurface) {
+        lerp(gamesScrimColor, Color.White, 0.55f)
+    } else {
+        lerp(gamesScrimColor, Color.Black, 0.55f)
+    }
+    // Extend the backdrop past the bar so the fade reads as a tall scrim instead of a
+    // narrow strip tucked behind the controls.
+    val topBarGradientExtraHeight = 56.dp
 
     // Bottom edge of the top bar in root coordinates. The bar's gradient backdrop is painted
     // from the very top of the screen down to this edge, so the status-bar strip joins the bar
@@ -1349,7 +1364,11 @@ fun DashboardScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(with(density) { topBarBottomPx.toDp() })
+                        .height(
+                            with(density) {
+                                topBarBottomPx.toDp() + topBarGradientExtraHeight
+                            }
+                        )
                         .drawBehind {
                             if (topBarBottomPx <= 0f || size.height <= 0f) return@drawBehind
                             val reveal = when (currentTab) {
@@ -1380,8 +1399,8 @@ fun DashboardScreen(
                             drawRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        gamesScrimColor.copy(alpha = reveal),
-                                        gamesScrimColor.copy(alpha = 0f)
+                                        topBarGradientColor.copy(alpha = reveal),
+                                        topBarGradientColor.copy(alpha = 0f)
                                     ),
                                     startY = 0f,
                                     endY = size.height
