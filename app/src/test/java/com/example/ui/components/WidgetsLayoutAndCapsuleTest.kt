@@ -2,16 +2,13 @@ package com.example.ui.components
 
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
-import android.graphics.Color as AndroidColor
-import android.graphics.drawable.ColorDrawable
+import android.os.Looper
 import android.os.SystemClock
-import android.util.TypedValue
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +19,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -29,10 +27,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.service.PlacedWidget
-import com.example.data.service.WIDGET_UNIFORM_PADDING_DP
+import com.example.data.service.WIDGET_VERTICAL_RESIZE_SNAP_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetStore
 import com.example.data.service.canResizeWidgetVertically
@@ -40,6 +40,7 @@ import com.example.data.service.resolveGridSquareWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
 import com.example.data.service.resolveWidgetSquareCellSize
+import com.example.data.service.snapWidgetHeightToStepDp
 import com.example.ui.viewmodel.MainLibraryTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,9 +52,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.util.concurrent.TimeUnit
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -95,7 +93,6 @@ class WidgetsLayoutAndCapsuleTest {
                     widgets = sampleWidgets,
                     showFocusEffects = false,
                     onAddWidgetClick = {},
-                    onWidgetLongClick = {},
                     capabilitiesProvider = { capabilities[it.appWidgetId] },
                     widgetContentSlot = { widget, _ ->
                         Box(Modifier.fillMaxSize()) {
@@ -133,19 +130,16 @@ class WidgetsLayoutAndCapsuleTest {
     @Config(qualifiers = "sw600dp-w1280dp-h800dp-xhdpi")
     fun `large device grid uses responsive pixel-8 columns with uniform squares and centered fixed widgets`() {
         val capabilities = mapOf(
-            // Fully resizable: fills corner-to-corner
             101 to WidgetCapabilities(
                 minWidthDp = 180.dp,
                 minHeightDp = 180.dp,
                 resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
             ),
-            // Fixed non-resizable smaller widget: must center horizontally & vertically inside square
             102 to WidgetCapabilities(
                 minWidthDp = 220.dp,
                 minHeightDp = 140.dp,
                 resizeMode = AppWidgetProviderInfo.RESIZE_NONE
             ),
-            // Max resize smaller than cell: cannot cover full square -> centered
             103 to WidgetCapabilities(
                 minWidthDp = 120.dp,
                 minHeightDp = 120.dp,
@@ -161,7 +155,6 @@ class WidgetsLayoutAndCapsuleTest {
                     widgets = sampleWidgets,
                     showFocusEffects = false,
                     onAddWidgetClick = {},
-                    onWidgetLongClick = {},
                     capabilitiesProvider = { capabilities[it.appWidgetId] },
                     widgetContentSlot = { widget, _ ->
                         Box(Modifier.fillMaxSize()) {
@@ -177,11 +170,9 @@ class WidgetsLayoutAndCapsuleTest {
         val sq102 = composeRule.onNodeWithTag("widget_grid_square_102").getUnclippedBoundsInRoot()
         val sq103 = composeRule.onNodeWithTag("widget_grid_square_103").getUnclippedBoundsInRoot()
 
-        // All 3 fit on row 0 on a 1280dp tablet (base ~390dp -> 3 columns)
         assertEquals(sq101.top.value, sq102.top.value, 1f)
         assertEquals(sq102.top.value, sq103.top.value, 1f)
 
-        // All grid squares have identical height and width (square)
         val sq1H = sq101.bottom.value - sq101.top.value
         val sq2H = sq102.bottom.value - sq102.top.value
         val sq3H = sq103.bottom.value - sq103.top.value
@@ -190,14 +181,12 @@ class WidgetsLayoutAndCapsuleTest {
         assertEquals(sq1H, sq2H, 1f)
         assertEquals(sq2H, sq3H, 1f)
 
-        // Resizable widget 101 fills the grid square corner-to-corner
         val content101 = composeRule.onNodeWithTag("widget_content_101", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(sq101.left.value, content101.left.value, 1f)
         assertEquals(sq101.top.value, content101.top.value, 1f)
         assertEquals(sq101.right.value, content101.right.value, 1f)
         assertEquals(sq101.bottom.value, content101.bottom.value, 1f)
 
-        // Fixed widget 102 is horizontally and vertically centered inside its square
         val content102 = composeRule.onNodeWithTag("widget_content_102", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val squareCenterX102 = (sq102.left.value + sq102.right.value) / 2f
         val squareCenterY102 = (sq102.top.value + sq102.bottom.value) / 2f
@@ -243,7 +232,6 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
 
-        // No text labels inside switcher
         composeRule.onNodeWithText("Apps").assertDoesNotExist()
         composeRule.onNodeWithText("Games").assertDoesNotExist()
         composeRule.onNodeWithText("Widgets").assertDoesNotExist()
@@ -274,7 +262,6 @@ class WidgetsLayoutAndCapsuleTest {
         )
         assertEquals(30f, pillAtApps.bottom.value - pillAtApps.top.value, 0.5f)
 
-        // Mid-swipe halfway between Widgets (0) and Apps (1)
         composeRule.runOnIdle { pagerProgress = 0.5f }
         composeRule.waitForIdle()
         val pillMid = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
@@ -287,7 +274,6 @@ class WidgetsLayoutAndCapsuleTest {
             (pillMid.right.value - pillMid.left.value) > (pillAtApps.right.value - pillAtApps.left.value)
         )
 
-        // Fully on Widgets (0)
         composeRule.runOnIdle { pagerProgress = 0f }
         composeRule.waitForIdle()
         val pillAtWidgets = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
@@ -297,7 +283,6 @@ class WidgetsLayoutAndCapsuleTest {
             1.5f
         )
 
-        // Clicking games icon selects GAMES
         composeRule.onNodeWithTag("tab_games").performClick()
         assertEquals(MainLibraryTab.GAMES, selectedTab)
     }
@@ -330,7 +315,7 @@ class WidgetsLayoutAndCapsuleTest {
     }
 
     @Test
-    fun `widget store persists customHeightDp and vertical resize clamps to capabilities`() {
+    fun `widget store persists customHeightDp and vertical resize snaps to 8dp steps within bounds`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("widget_store_resize_test", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
@@ -345,6 +330,12 @@ class WidgetsLayoutAndCapsuleTest {
         assertEquals(2, loaded.size)
         assertEquals(280, loaded[0].customHeightDp)
         assertEquals(null, loaded[1].customHeightDp)
+
+        assertEquals(8, WIDGET_VERTICAL_RESIZE_SNAP_DP)
+        assertEquals(160, snapWidgetHeightToStepDp(163.5f, 80.dp..400.dp))
+        assertEquals(168, snapWidgetHeightToStepDp(164.5f, 80.dp..400.dp))
+        assertEquals(80, snapWidgetHeightToStepDp(40f, 80.dp..400.dp))
+        assertEquals(400, snapWidgetHeightToStepDp(520f, 80.dp..400.dp))
 
         val vertCaps = WidgetCapabilities(
             minWidthDp = 200.dp,
@@ -368,36 +359,45 @@ class WidgetsLayoutAndCapsuleTest {
     }
 
     @Test
+    fun `bottom corner hit testing matches only bottom corners and leaves center for drag reorder`() {
+        val size = IntSize(600, 300)
+        val cornerPx = 100f
+        assertTrue(isWidgetBottomCornerTouch(Offset(580f, 280f), size, cornerPx))
+        assertTrue(isWidgetBottomCornerTouch(Offset(20f, 280f), size, cornerPx))
+        assertFalse(isWidgetBottomCornerTouch(Offset(300f, 280f), size, cornerPx))
+        assertFalse(isWidgetBottomCornerTouch(Offset(580f, 150f), size, cornerPx))
+        assertFalse(isWidgetBottomCornerTouch(Offset(300f, 150f), size, cornerPx))
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-    fun `vertical resize mode adjusts widget height via step controls reset and done`() {
+    fun `holding bottom corner for 2 seconds resizes widget in 8dp steps while shorter hold does not`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(
                 minWidthDp = 250.dp,
-                minHeightDp = 140.dp,
+                minHeightDp = 160.dp,
                 minResizeHeightDp = 80.dp,
                 maxResizeHeightDp = 400.dp,
                 resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
             )
         )
         var widgets by mutableStateOf(
-            listOf(PlacedWidget(101, "com.example.w1", "WidgetOne", "Tasks", customHeightDp = 180))
+            listOf(PlacedWidget(101, "com.example.w1", "WidgetOne", "Tasks", customHeightDp = 160))
         )
-        var resizingId by mutableStateOf<Int?>(101)
+        var gestureActive by mutableStateOf(false)
 
         composeRule.setContent {
             MaterialTheme {
                 WidgetsPage(
                     widgets = widgets,
                     showFocusEffects = false,
-                    resizingWidgetId = resizingId,
                     onAddWidgetClick = {},
-                    onWidgetLongClick = {},
                     onResizeWidget = { id, heightDp ->
                         widgets = widgets.map {
                             if (it.appWidgetId == id) it.copy(customHeightDp = heightDp) else it
                         }
                     },
-                    onFinishResizing = { resizingId = null },
+                    onWidgetGestureActiveChange = { gestureActive = it },
                     capabilitiesProvider = { capabilities[it.appWidgetId] },
                     widgetContentSlot = { widget, _ ->
                         Box(Modifier.fillMaxSize()) {
@@ -409,163 +409,70 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("widget_resize_handle_101").assertIsDisplayed()
-        composeRule.onNodeWithTag("widget_resize_controls_bar").assertIsDisplayed()
-
-        val initialBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
-        assertEquals(180f, initialBounds.bottom.value - initialBounds.top.value, 1.5f)
-
-        composeRule.onNodeWithTag("widget_resize_taller").performClick()
+        // Holding for 1 second (< 2000ms) and dragging must NOT enter resize mode.
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            val corner = Offset(width - 20f, height - 20f)
+            down(corner)
+            advanceEventTime(1000L)
+            moveTo(corner + Offset(0f, 100f))
+            up()
+        }
         composeRule.waitForIdle()
+        assertEquals(160, widgets.first().customHeightDp)
+        assertFalse(gestureActive)
+        composeRule.onNodeWithTag("widget_resize_badge_101").assertDoesNotExist()
+
+        // Holding bottom corner for 2 seconds activates 8dp-snapped vertical resize.
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        val deltaPx = 59f * density // ~59dp -> 160 + 59 = 219dp -> snaps to 216dp (27 * 8dp)
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            val corner = Offset(width - 20f, height - 20f)
+            down(corner)
+            advanceEventTime(WIDGET_HOLD_DELAY_MS + 80L)
+            moveBy(Offset(0f, deltaPx))
+        }
+        composeRule.waitForIdle()
+        assertTrue(gestureActive)
+        composeRule.onNodeWithTag("widget_resize_badge_101").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse(gestureActive)
         assertEquals(216, widgets.first().customHeightDp)
-        val tallerBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
-        assertEquals(216f, tallerBounds.bottom.value - tallerBounds.top.value, 1.5f)
-
-        composeRule.onNodeWithTag("widget_resize_shorter").performClick()
-        composeRule.waitForIdle()
-        assertEquals(180, widgets.first().customHeightDp)
-
-        composeRule.onNodeWithTag("widget_resize_reset").performClick()
-        composeRule.waitForIdle()
-        assertEquals(null, widgets.first().customHeightDp)
-
-        composeRule.onNodeWithTag("widget_resize_done").performClick()
-        composeRule.waitForIdle()
-        assertEquals(null, resizingId)
-        composeRule.onNodeWithTag("widget_resize_controls_bar").assertDoesNotExist()
-    }
-
-    @Test
-    fun `widget actions dialog shows resize vertically only when supported`() {
-        var clickedResize = false
-        var showResizable by mutableStateOf(true)
-
-        composeRule.setContent {
-            MaterialTheme {
-                WidgetActionsDialog(
-                    widget = sampleWidgets.first(),
-                    canMoveEarlier = false,
-                    canMoveLater = true,
-                    canResizeVertically = showResizable,
-                    isReconfigurable = false,
-                    onMoveEarlier = {},
-                    onMoveLater = {},
-                    onResizeVertically = { clickedResize = true },
-                    onReconfigure = {},
-                    onRemove = {},
-                    onDismiss = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("widget_action_resize").assertIsDisplayed()
-        composeRule.onNodeWithTag("widget_action_resize").performClick()
-        assertTrue(clickedResize)
-
-        composeRule.runOnIdle { showResizable = false }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_action_resize").assertDoesNotExist()
-    }
-
-    @Test
-    fun `widget store persists customInternalPaddingDp and dialog toggles and adjusts it`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences("widget_store_padding_test", Context.MODE_PRIVATE)
-        prefs.edit().clear().commit()
-        val store = WidgetStore(prefs)
-
-        store.saveWidgets(
-            listOf(
-                PlacedWidget(21, "com.a", "ClsA", "Tasks", forceUniformPadding = true, customInternalPaddingDp = 16),
-                PlacedWidget(22, "com.b", "ClsB", "Calendar", forceUniformPadding = false),
-                PlacedWidget(23, "com.c", "ClsC", "Weather", forceUniformPadding = true, customInternalPaddingDp = 0)
-            )
-        )
-        val loaded = store.loadWidgets()
-        assertEquals(3, loaded.size)
-        assertTrue(loaded[0].forceUniformPadding)
-        assertEquals(16, loaded[0].effectiveInternalPaddingDp)
-        assertFalse(loaded[1].forceUniformPadding)
-        assertEquals(null, loaded[1].effectiveInternalPaddingDp)
-        assertTrue(loaded[2].forceUniformPadding)
-        assertEquals(0, loaded[2].effectiveInternalPaddingDp)
-
-        var currentWidget by mutableStateOf(loaded[1])
-        composeRule.setContent {
-            MaterialTheme {
-                WidgetActionsDialog(
-                    widget = currentWidget,
-                    canMoveEarlier = false,
-                    canMoveLater = false,
-                    isReconfigurable = false,
-                    onMoveEarlier = {},
-                    onMoveLater = {},
-                    onToggleUniformPadding = { enabled ->
-                        currentWidget = currentWidget.copy(
-                            forceUniformPadding = enabled,
-                            customInternalPaddingDp = if (enabled) 12 else null
-                        )
-                    },
-                    onChangeInternalPadding = { padDp ->
-                        currentWidget = currentWidget.copy(
-                            forceUniformPadding = true,
-                            customInternalPaddingDp = padDp
-                        )
-                    },
-                    onReconfigure = {},
-                    onRemove = {},
-                    onDismiss = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("widget_action_uniform_padding").assertIsDisplayed()
-        composeRule.onNodeWithTag("widget_padding_controls").assertDoesNotExist()
-
-        composeRule.onNodeWithTag("widget_action_uniform_padding").performClick()
-        composeRule.waitForIdle()
-        assertEquals(12, currentWidget.effectiveInternalPaddingDp)
-        composeRule.onNodeWithTag("widget_padding_controls").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("widget_padding_increase").performClick()
-        assertEquals(14, currentWidget.effectiveInternalPaddingDp)
-
-        composeRule.onNodeWithTag("widget_padding_decrease").performClick()
-        assertEquals(12, currentWidget.effectiveInternalPaddingDp)
+        composeRule.onNodeWithTag("widget_resize_badge_101").assertDoesNotExist()
+        val resizedBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        assertEquals(216f, resizedBounds.bottom.value - resizedBounds.top.value, 2f)
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-    fun `uniform padding keeps outer widget container corner-to-corner without outer inset`() {
+    fun `holding outside bottom corner for 2 seconds allows drag reorder and quick swipe aborts cleanly`() {
         val capabilities = mapOf(
-            101 to WidgetCapabilities(
-                minWidthDp = 250.dp,
-                minHeightDp = 160.dp,
-                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp),
+            102 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp)
+        )
+        var widgets by mutableStateOf(
+            listOf(
+                PlacedWidget(101, "com.example.w1", "WidgetOne", "First"),
+                PlacedWidget(102, "com.example.w2", "WidgetTwo", "Second")
             )
         )
-        val widget = PlacedWidget(
-            appWidgetId = 101,
-            providerPackage = "com.example.w1",
-            providerClass = "WidgetOne",
-            label = "UniformPadded",
-            forceUniformPadding = true,
-            customInternalPaddingDp = 16
-        )
+        var reorderedResult by mutableStateOf<List<PlacedWidget>?>(null)
 
         composeRule.setContent {
             MaterialTheme {
                 WidgetsPage(
-                    widgets = listOf(widget),
+                    widgets = widgets,
                     showFocusEffects = false,
                     onAddWidgetClick = {},
-                    onWidgetLongClick = {},
+                    onReorderWidgets = { updated ->
+                        reorderedResult = updated
+                        widgets = updated
+                    },
                     capabilitiesProvider = { capabilities[it.appWidgetId] },
-                    widgetContentSlot = { w, _ ->
+                    widgetContentSlot = { widget, _ ->
                         Box(Modifier.fillMaxSize()) {
-                            Text(w.label)
+                            Text(widget.label)
                         }
                     }
                 )
@@ -573,164 +480,99 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
 
-        val cardBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
-        val contentBounds = composeRule.onNodeWithTag("widget_content_101", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        // Horizontal swipe must abort cleanly without entering drag/remove mode or opening any menu.
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            down(center)
+            advanceEventTime(40L)
+            moveBy(Offset(120f, 0f))
+            advanceEventTime(40L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_drag_remove_zone").assertDoesNotExist()
+        assertEquals(listOf(101, 102), widgets.map { it.appWidgetId })
 
-        assertEquals(cardBounds.left.value, contentBounds.left.value, 1f)
-        assertEquals(cardBounds.top.value, contentBounds.top.value, 1f)
-        assertEquals(cardBounds.right.value, contentBounds.right.value, 1f)
-        assertEquals(cardBounds.bottom.value, contentBounds.bottom.value, 1f)
+        val item1Bounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val item2Bounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        val swapDistancePx = ((item2Bounds.top.value + item2Bounds.bottom.value) / 2f -
+            (item1Bounds.top.value + item1Bounds.bottom.value) / 2f) * density
+
+        // Hold center stationary for 2 seconds, drag down over second widget, and release to swap order.
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            down(center)
+        }
+        composeRule.mainClock.advanceTimeBy(WIDGET_HOLD_DELAY_MS + 80L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_drag_remove_zone").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            moveBy(Offset(0f, swapDistancePx + 10f))
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(102, 101), reorderedResult?.map { it.appWidgetId })
+        composeRule.onNodeWithTag("widget_drag_remove_zone").assertDoesNotExist()
     }
 
     @Test
-    fun `host view overrides padding inside widget container and restores original insets when disabled`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val hostView = NexusAppWidgetHostView(context)
-        fun dpPx(dp: Int): Int = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            dp.toFloat(),
-            context.resources.displayMetrics
-        ).roundToInt()
-
-        // Pattern A: Outer transparent wrapper + @android:id/background card + single uneven inner wrapper
-        val outerWrapper = FrameLayout(context).apply {
-            setPadding(12, 10, 12, 14)
-        }
-        val originalCardBg = ColorDrawable(AndroidColor.DKGRAY)
-        val bgCard = LinearLayout(context).apply {
-            id = android.R.id.background
-            background = originalCardBg
-            clipToOutline = true
-            setPadding(24, 8, 30, 4)
-        }
-        val bgLp = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ).apply {
-            setMargins(8, 6, 8, 10)
-        }
-        val innerWrapper = LinearLayout(context).apply {
-            setPadding(16, 4, 20, 12)
-        }
-        innerWrapper.addView(TextView(context).apply { text = "Tasks" })
-        bgCard.addView(innerWrapper)
-        outerWrapper.addView(bgCard, bgLp)
-        hostView.addView(outerWrapper)
-
-        // Apply 12dp inside widget container and strip background + corner outline
-        hostView.setWidgetInternalPaddingDp(12)
-        val pad12 = dpPx(12)
-        assertEquals(0, hostView.paddingLeft)
-        assertEquals(0, hostView.paddingTop)
-        assertEquals(0, outerWrapper.paddingLeft)
-        assertEquals(0, outerWrapper.paddingBottom)
-        assertEquals(0, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
-        assertEquals(0, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin)
-        assertEquals(null, bgCard.background)
-        assertFalse(bgCard.clipToOutline)
-        assertEquals(pad12, bgCard.paddingLeft)
-        assertEquals(pad12, bgCard.paddingTop)
-        assertEquals(pad12, bgCard.paddingRight)
-        assertEquals(pad12, bgCard.paddingBottom)
-        assertEquals(0, innerWrapper.paddingLeft)
-        assertEquals(0, innerWrapper.paddingBottom)
-
-        // Adjust to 0dp edge-to-edge inside card
-        hostView.setWidgetInternalPaddingDp(0)
-        assertEquals(0, bgCard.paddingLeft)
-        assertEquals(0, bgCard.paddingTop)
-        assertEquals(0, bgCard.paddingRight)
-        assertEquals(0, bgCard.paddingBottom)
-        assertEquals(null, bgCard.background)
-
-        // Restore original uneven padding, margins, background, and outline clipping when turned off
-        hostView.setWidgetInternalPaddingDp(null)
-        assertEquals(12, outerWrapper.paddingLeft)
-        assertEquals(14, outerWrapper.paddingBottom)
-        assertEquals(8, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
-        assertEquals(10, (bgCard.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin)
-        assertEquals(originalCardBg, bgCard.background)
-        assertTrue(bgCard.clipToOutline)
-        assertEquals(24, bgCard.paddingLeft)
-        assertEquals(8, bgCard.paddingTop)
-        assertEquals(30, bgCard.paddingRight)
-        assertEquals(4, bgCard.paddingBottom)
-        assertEquals(16, innerWrapper.paddingLeft)
-        assertEquals(12, innerWrapper.paddingBottom)
-
-        // Pattern B: Sibling ImageView(@android:id/background) + content LinearLayout inside FrameLayout
-        val glanceHost = NexusAppWidgetHostView(context)
-        val glanceRoot = FrameLayout(context).apply { setPadding(6, 6, 6, 6) }
-        val originalGlanceBg = ColorDrawable(AndroidColor.DKGRAY)
-        val glanceBg = ImageView(context).apply {
-            id = android.R.id.background
-            clipToOutline = true
-            setImageDrawable(originalGlanceBg)
-        }
-        val glanceContent = LinearLayout(context).apply { setPadding(22, 8, 10, 26) }
-        glanceContent.addView(TextView(context).apply { text = "Weather" })
-        glanceRoot.addView(glanceBg)
-        glanceRoot.addView(glanceContent)
-        glanceHost.addView(glanceRoot)
-
-        glanceHost.setWidgetInternalPaddingDp(16)
-        val pad16 = dpPx(16)
-        assertEquals(0, glanceRoot.paddingLeft)
-        assertEquals(0, glanceBg.paddingLeft)
-        assertEquals(null, glanceBg.drawable)
-        assertFalse(glanceBg.clipToOutline)
-        assertEquals(pad16, glanceContent.paddingLeft)
-        assertEquals(pad16, glanceContent.paddingTop)
-        assertEquals(pad16, glanceContent.paddingRight)
-        assertEquals(pad16, glanceContent.paddingBottom)
-
-        glanceHost.setWidgetInternalPaddingDp(null)
-        assertEquals(originalGlanceBg, glanceBg.drawable)
-        assertTrue(glanceBg.clipToOutline)
-    }
-
-    @Test
-    fun `host view ignores directional swipes and uses raised hold threshold before opening context menu`() {
+    fun `host view disallows parent intercept on scrollable widget vertical scroll and releases on horizontal swipe or edge`() {
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible().get()
+        var lastDisallowIntercept: Boolean? = null
+        val trackingParent = object : FrameLayout(activity) {
+            override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+                lastDisallowIntercept = disallowIntercept
+                super.requestDisallowInterceptTouchEvent(disallowIntercept)
+            }
+        }
         val hostView = NexusAppWidgetHostView(activity)
-        activity.setContentView(hostView)
-        var longPressCount = 0
-        hostView.onWidgetLongPress = { longPressCount++ }
-        val looper = shadowOf(android.os.Looper.getMainLooper())
-        looper.idle()
-        assertTrue(hostView.isAttachedToWindow)
+        val scrollView = ScrollView(activity)
+        val tallChild = TextView(activity).apply { text = "Calendar events" }
+        scrollView.addView(tallChild, FrameLayout.LayoutParams(400, 1200))
+        hostView.addView(scrollView, FrameLayout.LayoutParams(400, 400))
+        trackingParent.addView(hostView, FrameLayout.LayoutParams(400, 400))
+        activity.setContentView(trackingParent)
 
-        // 1. Touch down then move horizontally > 0.6 * touchSlop: must NOT open context menu even after 1s
+        trackingParent.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+        )
+        trackingParent.layout(0, 0, 400, 400)
+        scrollView.layout(0, 0, 400, 400)
+        tallChild.layout(0, 0, 400, 1200)
+        shadowOf(Looper.getMainLooper()).idle()
+
         val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
+
+        // 1. Vertical scroll up inside scrollable child keeps parent intercept disallowed
         val t0 = SystemClock.uptimeMillis()
-        val downSwipe = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
-        hostView.dispatchTouchEvent(downSwipe)
-        downSwipe.recycle()
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 200f, 200f, 0).also { })
+        assertEquals(true, lastDisallowIntercept)
 
-        val moveSwipe = MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_MOVE, 100f + touchSlop, 100f, 0)
-        hostView.dispatchTouchEvent(moveSwipe)
-        moveSwipe.recycle()
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 20, MotionEvent.ACTION_MOVE, 200f, 200f - touchSlop * 2f, 0))
+        assertEquals(true, lastDisallowIntercept)
 
-        looper.idleFor(1000, TimeUnit.MILLISECONDS)
-        assertEquals(0, longPressCount)
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_UP, 200f, 200f - touchSlop * 2f, 0))
+        assertEquals(false, lastDisallowIntercept)
 
-        val upSwipe = MotionEvent.obtain(t0, t0 + 80, MotionEvent.ACTION_UP, 100f + touchSlop * 2f, 100f, 0)
-        hostView.dispatchTouchEvent(upSwipe)
-        upSwipe.recycle()
-
-        // 2. Stationary hold for standard system timeout must NOT fire yet, then fires at raised threshold
-        val defaultTimeout = ViewConfiguration.getLongPressTimeout().toLong()
-        assertTrue(hostView.longPressTimeoutMs > defaultTimeout)
+        // 2. Dragging past top edge (scrollY = 0, finger drags down) releases parent intercept for outer list scroll
+        scrollView.scrollTo(0, 0)
         val t1 = SystemClock.uptimeMillis()
-        val downHold = MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
-        hostView.dispatchTouchEvent(downHold)
-        downHold.recycle()
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, 200f, 200f, 0))
+        assertEquals(true, lastDisallowIntercept)
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t1, t1 + 20, MotionEvent.ACTION_MOVE, 200f, 200f + touchSlop * 2f, 0))
+        assertEquals(false, lastDisallowIntercept)
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t1, t1 + 40, MotionEvent.ACTION_UP, 200f, 200f + touchSlop * 2f, 0))
 
-        looper.idleFor(defaultTimeout + 20L, TimeUnit.MILLISECONDS)
-        assertEquals(0, longPressCount)
-
-        looper.idleFor(hostView.longPressTimeoutMs - defaultTimeout + 50L, TimeUnit.MILLISECONDS)
-        assertEquals(1, longPressCount)
+        // 3. Horizontal swipe releases parent intercept so HorizontalPager can swipe back to Home
+        val t2 = SystemClock.uptimeMillis()
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t2, t2, MotionEvent.ACTION_DOWN, 200f, 200f, 0))
+        assertEquals(true, lastDisallowIntercept)
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t2, t2 + 20, MotionEvent.ACTION_MOVE, 200f - touchSlop * 2f, 200f, 0))
+        assertEquals(false, lastDisallowIntercept)
+        hostView.dispatchTouchEvent(MotionEvent.obtain(t2, t2 + 40, MotionEvent.ACTION_UP, 200f - touchSlop * 2f, 200f, 0))
     }
 
     @Test

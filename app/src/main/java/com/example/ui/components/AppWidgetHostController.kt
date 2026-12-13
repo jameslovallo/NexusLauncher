@@ -7,49 +7,37 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.SizeF
-import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.RemoteViews
 import androidx.core.view.children
-import java.util.WeakHashMap
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
 /**
  * Custom [AppWidgetHostView] that centers child views vertically and horizontally if a widget's
  * inflated RemoteViews uses wrap_content / fixed bounds smaller than its allocated grid square,
- * while letting match_parent resizable widgets fill corner-to-corner.
+ * while letting match_parent resizable widgets fill corner-to-corner and allowing inner
+ * scrollable widgets (such as calendar/task lists) to scroll cleanly inside Compose lists.
  */
 class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     internal var lastUpdatedWidthDp: Int = -1
     internal var lastUpdatedHeightDp: Int = -1
-    internal var internalPaddingOverrideDp: Int? = null
-    private val originalInsets = WeakHashMap<View, OriginalViewOverrides>()
-    var onWidgetLongPress: (() -> Unit)? = null
 
-    private data class OriginalViewOverrides(
-        val paddingLeft: Int,
-        val paddingTop: Int,
-        val paddingRight: Int,
-        val paddingBottom: Int,
-        val marginLeft: Int?,
-        val marginTop: Int?,
-        val marginRight: Int?,
-        val marginBottom: Int?,
-        val background: Drawable?,
-        var backgroundStripped: Boolean,
-        val imageDrawable: Drawable?,
-        var imageStripped: Boolean,
-        val clipToOutline: Boolean
-    )
+    private var disallowingParentIntercept = false
+    private var suppressTouchUntilNextDown = false
+    private var downX = 0f
+    private var downY = 0f
+    private var scrollableTarget: View? = null
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(1f)
 
     init {
         clipChildren = true
@@ -60,23 +48,8 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     override fun setAppWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
         lastUpdatedWidthDp = -1
         lastUpdatedHeightDp = -1
-        originalInsets.clear()
         super.setAppWidget(appWidgetId, info)
         super.setPadding(0, 0, 0, 0)
-    }
-
-    override fun updateAppWidget(remoteViews: RemoteViews?) {
-        super.updateAppWidget(remoteViews)
-        if (internalPaddingOverrideDp != null) {
-            applyInternalPaddingOverride()
-        }
-    }
-
-    fun setWidgetInternalPaddingDp(paddingDp: Int?) {
-        val normalized = paddingDp?.coerceIn(0, 24)
-        if (internalPaddingOverrideDp == normalized) return
-        internalPaddingOverrideDp = normalized
-        applyInternalPaddingOverride()
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
@@ -88,119 +61,90 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         super.setPaddingRelative(0, 0, 0, 0)
     }
 
-    private var hasPerformedLongPress = false
-    private var isTouchTracking = false
-    private var downX = 0f
-    private var downY = 0f
-    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val directionalCancelSlop = (touchSlop * 0.6f).coerceAtLeast(1f)
-    internal val longPressTimeoutMs = maxOf(
-        android.view.ViewConfiguration.getLongPressTimeout().toLong() + 200L,
-        600L
-    )
-    private val longPressRunnable = Runnable {
-        if (isTouchTracking && !hasPerformedLongPress && isAttachedToWindow) {
-            hasPerformedLongPress = true
-            isTouchTracking = false
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            onWidgetLongPress?.invoke()
+    /**
+     * Cancels any active touch/scroll/press inside the hosted widget when a launcher-level
+     * 2-second hold gesture (vertical resize or drag-and-drop reorder) activates.
+     */
+    fun cancelTouchTrackingForHostGesture() {
+        suppressTouchUntilNextDown = true
+        scrollableTarget = null
+        releaseParentIntercept()
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    private fun releaseParentIntercept() {
+        if (disallowingParentIntercept) {
+            disallowingParentIntercept = false
+            parent?.requestDisallowInterceptTouchEvent(false)
         }
     }
 
-    private fun cancelPendingLongPress() {
-        isTouchTracking = false
-        removeCallbacks(longPressRunnable)
-    }
-
-    private val gestureDetector = android.view.GestureDetector(
-        context,
-        object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: android.view.MotionEvent): Boolean {
-                hasPerformedLongPress = false
-                if (e.pointerCount == 1 && onWidgetLongPress != null) {
-                    isTouchTracking = true
-                    downX = e.x
-                    downY = e.y
-                    removeCallbacks(longPressRunnable)
-                    postDelayed(longPressRunnable, longPressTimeoutMs)
-                } else {
-                    cancelPendingLongPress()
-                }
-                return false
-            }
-
-            override fun onScroll(
-                e1: android.view.MotionEvent?,
-                e2: android.view.MotionEvent,
-                distanceX: Float,
-                distanceY: Float
-            ): Boolean {
-                cancelPendingLongPress()
-                return false
-            }
-
-            override fun onFling(
-                e1: android.view.MotionEvent?,
-                e2: android.view.MotionEvent,
-                velocityX: Float,
-                velocityY: Float
-            ): Boolean {
-                cancelPendingLongPress()
-                return false
-            }
-
-            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
-                cancelPendingLongPress()
-                return false
-            }
-        }
-    ).apply {
-        setIsLongpressEnabled(false)
-    }
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        gestureDetector.onTouchEvent(ev)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_POINTER_DOWN -> {
-                cancelPendingLongPress()
+            MotionEvent.ACTION_DOWN -> {
+                suppressTouchUntilNextDown = false
+                downX = ev.x
+                downY = ev.y
+                val target = findScrollableTargetAt(this, ev.x, ev.y)
+                scrollableTarget = target
+                if (target != null) {
+                    disallowingParentIntercept = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                } else {
+                    disallowingParentIntercept = false
+                }
             }
-            android.view.MotionEvent.ACTION_MOVE -> {
-                if (isTouchTracking) {
-                    if (ev.pointerCount > 1) {
-                        cancelPendingLongPress()
-                    } else {
-                        val dx = ev.x - downX
-                        val dy = ev.y - downY
-                        if (dx * dx + dy * dy > directionalCancelSlop * directionalCancelSlop) {
-                            cancelPendingLongPress()
-                        }
+            MotionEvent.ACTION_MOVE -> {
+                if (suppressTouchUntilNextDown) return true
+                if (disallowingParentIntercept) {
+                    val target = scrollableTarget
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    val absDx = abs(dx)
+                    val absDy = abs(dy)
+                    if (target == null || ev.pointerCount > 1) {
+                        releaseParentIntercept()
+                    } else if (absDx > touchSlop * 0.5f &&
+                        absDx > absDy * 1.15f &&
+                        !canTargetScrollHorizontally(target, dx)
+                    ) {
+                        // Let HorizontalPager pick up horizontal swipes back to the home screen.
+                        releaseParentIntercept()
+                    } else if (absDy > touchSlop * 0.75f &&
+                        absDy >= absDx &&
+                        !canTargetScrollVertically(target, dy)
+                    ) {
+                        // Let the outer widget list scroll once the inner widget hits its edge.
+                        releaseParentIntercept()
                     }
                 }
             }
-            android.view.MotionEvent.ACTION_UP,
-            android.view.MotionEvent.ACTION_CANCEL -> {
-                cancelPendingLongPress()
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                releaseParentIntercept()
+            }
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
+                val wasSuppressed = suppressTouchUntilNextDown
+                suppressTouchUntilNextDown = false
+                scrollableTarget = null
+                releaseParentIntercept()
+                if (wasSuppressed) return true
             }
         }
-        return if (hasPerformedLongPress) {
-            val cancel = android.view.MotionEvent.obtain(ev).apply {
-                action = android.view.MotionEvent.ACTION_CANCEL
-            }
-            super.dispatchTouchEvent(cancel)
-            cancel.recycle()
+        return if (suppressTouchUntilNextDown) {
             true
         } else {
             super.dispatchTouchEvent(ev)
         }
     }
 
-    override fun cancelLongPress() {
-        cancelPendingLongPress()
-        super.cancelLongPress()
-    }
-
     override fun onDetachedFromWindow() {
-        cancelPendingLongPress()
+        suppressTouchUntilNextDown = false
+        scrollableTarget = null
+        releaseParentIntercept()
         super.onDetachedFromWindow()
     }
 
@@ -215,9 +159,6 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             else -> FrameLayout.LayoutParams(params).apply { gravity = Gravity.CENTER }
         }
         super.addView(child, index, centeredParams)
-        if (child != null && internalPaddingOverrideDp != null) {
-            applyInternalPaddingOverride()
-        }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -228,243 +169,46 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             }
         }
         super.onLayout(changed, left, top, right, bottom)
-        // Android 12+ AppWidgetHostView.onLayout re-enforces corner radius outline clipping on
-        // @android:id/background; re-strip it after layout when uniform override is enabled.
-        if (internalPaddingOverrideDp != null) {
-            getChildAt(0)?.let { root ->
-                if (root.clipToOutline) root.clipToOutline = false
-                findWidgetBackgroundView(root)?.let { bgView ->
-                    stripViewBackgroundAndOutline(bgView)
-                }
+    }
+
+    private fun findScrollableTargetAt(container: ViewGroup, x: Float, y: Float): View? {
+        for (i in container.childCount - 1 downTo 0) {
+            val child = container.getChildAt(i)
+            if (child.visibility != View.VISIBLE) continue
+            val childX = x + container.scrollX - child.left
+            val childY = y + container.scrollY - child.top
+            if (childX < 0f || childX > child.width.toFloat() ||
+                childY < 0f || childY > child.height.toFloat()
+            ) {
+                continue
             }
-        }
-    }
-
-    private fun captureOriginalOverrides(view: View): OriginalViewOverrides {
-        return originalInsets.getOrPut(view) {
-            val mlp = view.layoutParams as? ViewGroup.MarginLayoutParams
-            OriginalViewOverrides(
-                paddingLeft = view.paddingLeft,
-                paddingTop = view.paddingTop,
-                paddingRight = view.paddingRight,
-                paddingBottom = view.paddingBottom,
-                marginLeft = mlp?.leftMargin,
-                marginTop = mlp?.topMargin,
-                marginRight = mlp?.rightMargin,
-                marginBottom = mlp?.bottomMargin,
-                background = view.background,
-                backgroundStripped = false,
-                imageDrawable = (view as? ImageView)?.drawable,
-                imageStripped = false,
-                clipToOutline = view.clipToOutline
-            )
-        }
-    }
-
-    private fun stripViewBackgroundAndOutline(view: View) {
-        val orig = captureOriginalOverrides(view)
-        if (view.background != null) {
-            orig.backgroundStripped = true
-            view.background = null
-        }
-        if (view is ImageView && view.drawable != null) {
-            orig.imageStripped = true
-            view.setImageDrawable(null)
-        }
-        if (view.clipToOutline) {
-            view.clipToOutline = false
-        }
-    }
-
-    private fun setViewPaddingIfNeeded(view: View, left: Int, top: Int, right: Int, bottom: Int) {
-        if (view.paddingLeft != left ||
-            view.paddingTop != top ||
-            view.paddingRight != right ||
-            view.paddingBottom != bottom
-        ) {
-            view.setPadding(left, top, right, bottom)
-        }
-    }
-
-    private fun setViewMarginsIfNeeded(view: View, left: Int, top: Int, right: Int, bottom: Int) {
-        val mlp = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        if (mlp.leftMargin != left ||
-            mlp.topMargin != top ||
-            mlp.rightMargin != right ||
-            mlp.bottomMargin != bottom
-        ) {
-            mlp.setMargins(left, top, right, bottom)
-            view.layoutParams = mlp
-        }
-    }
-
-    private fun applyInternalPaddingOverride() {
-        val overrideDp = internalPaddingOverrideDp
-        if (overrideDp == null) {
-            if (originalInsets.isNotEmpty()) {
-                originalInsets.forEach { (view, orig) ->
-                    setViewPaddingIfNeeded(
-                        view,
-                        orig.paddingLeft,
-                        orig.paddingTop,
-                        orig.paddingRight,
-                        orig.paddingBottom
-                    )
-                    if (orig.marginLeft != null &&
-                        orig.marginTop != null &&
-                        orig.marginRight != null &&
-                        orig.marginBottom != null
-                    ) {
-                        setViewMarginsIfNeeded(
-                            view,
-                            orig.marginLeft,
-                            orig.marginTop,
-                            orig.marginRight,
-                            orig.marginBottom
-                        )
-                    }
-                    if (orig.backgroundStripped && view.background !== orig.background) {
-                        view.background = orig.background
-                    }
-                    if (orig.imageStripped && view is ImageView && view.drawable !== orig.imageDrawable) {
-                        view.setImageDrawable(orig.imageDrawable)
-                    }
-                    if (view.clipToOutline != orig.clipToOutline) {
-                        view.clipToOutline = orig.clipToOutline
-                    }
-                }
-                originalInsets.clear()
-                requestLayout()
+            if (child is ViewGroup) {
+                findScrollableTargetAt(child, childX, childY)?.let { return it }
             }
-            return
-        }
-
-        val root = getChildAt(0) ?: return
-        val padPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            overrideDp.toFloat(),
-            resources.displayMetrics
-        ).roundToInt().coerceAtLeast(0)
-
-        // Ensure the inflated widget root fills the host view edge-to-edge without outline clipping.
-        captureOriginalOverrides(root)
-        setViewMarginsIfNeeded(root, 0, 0, 0, 0)
-        if (root.clipToOutline) {
-            root.clipToOutline = false
-        }
-
-        val bgView = findWidgetBackgroundView(root)
-        if (bgView != null) {
-            // Strip any invisible outer wrapper padding/margins sitting outside the widget's card.
-            var ancestor = bgView.parent as? View
-            while (ancestor != null && ancestor !== this) {
-                if (ancestor is ViewGroup && ancestor.background == null) {
-                    captureOriginalOverrides(ancestor)
-                    setViewPaddingIfNeeded(ancestor, 0, 0, 0, 0)
-                    setViewMarginsIfNeeded(ancestor, 0, 0, 0, 0)
-                    if (ancestor.clipToOutline) {
-                        ancestor.clipToOutline = false
-                    }
-                }
-                ancestor = ancestor.parent as? View
-            }
-            if (bgView !== root) {
-                captureOriginalOverrides(bgView)
-                setViewMarginsIfNeeded(bgView, 0, 0, 0, 0)
-            }
-
-            // Strip the widget's own background and corner radius clipping so our host card frames it cleanly.
-            stripViewBackgroundAndOutline(bgView)
-
-            if (bgView is ViewGroup) {
-                captureOriginalOverrides(bgView)
-                setViewPaddingIfNeeded(bgView, padPx, padPx, padPx, padPx)
-                clearStructuralWrapperPadding(bgView)
-            } else {
-                // Background was a sibling drawable/ImageView (e.g. Glance @android:id/background):
-                // keep parent unpadded and pad its content siblings directly.
-                val parent = bgView.parent as? ViewGroup
-                if (parent != null && parent !== this) {
-                    captureOriginalOverrides(parent)
-                    setViewPaddingIfNeeded(parent, 0, 0, 0, 0)
-                    for (i in 0 until parent.childCount) {
-                        val sibling = parent.getChildAt(i)
-                        if (sibling !== bgView && sibling.visibility != View.GONE) {
-                            captureOriginalOverrides(sibling)
-                            setViewMarginsIfNeeded(sibling, 0, 0, 0, 0)
-                            setViewPaddingIfNeeded(sibling, padPx, padPx, padPx, padPx)
-                            if (sibling is ViewGroup) {
-                                clearStructuralWrapperPadding(sibling)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            setViewPaddingIfNeeded(root, padPx, padPx, padPx, padPx)
-            if (root is ViewGroup) {
-                clearStructuralWrapperPadding(root)
-            }
-        }
-        requestLayout()
-    }
-
-    private fun clearStructuralWrapperPadding(container: ViewGroup) {
-        var current: ViewGroup = container
-        repeat(2) {
-            val wrapper = singleVisibleStructuralWrapper(current) ?: return
-            captureOriginalOverrides(wrapper)
-            setViewPaddingIfNeeded(wrapper, 0, 0, 0, 0)
-            setViewMarginsIfNeeded(wrapper, 0, 0, 0, 0)
-            if (wrapper.clipToOutline) {
-                wrapper.clipToOutline = false
-            }
-            current = wrapper
-        }
-    }
-
-    private fun singleVisibleStructuralWrapper(parent: ViewGroup): ViewGroup? {
-        if (parent is AdapterView<*>) return null
-        var candidate: ViewGroup? = null
-        var visibleNonBgCount = 0
-        for (i in 0 until parent.childCount) {
-            val child = parent.getChildAt(i)
-            if (child.visibility == View.GONE || child.id == android.R.id.background) continue
-            visibleNonBgCount++
-            if (visibleNonBgCount > 1) return null
-            if (child is ViewGroup && child !is AdapterView<*> && child.background == null) {
-                candidate = child
-            }
-        }
-        return if (visibleNonBgCount == 1) candidate else null
-    }
-
-    private fun findWidgetBackgroundView(root: View): View? {
-        // 1. Android 12+ standard @android:id/background container/view (BFS up to depth 3).
-        findViewBfs(root, maxDepth = 3) { it.id == android.R.id.background }?.let { return it }
-        // 2. Shallowest ViewGroup with an explicit background drawable (depth <= 2).
-        findViewBfs(root, maxDepth = 2) {
-            it is ViewGroup && it !is AdapterView<*> && it.background != null
-        }?.let { return it }
-        // 3. Shallow background View fallback (depth <= 1).
-        return findViewBfs(root, maxDepth = 1) { it.background != null }
-    }
-
-    private fun findViewBfs(root: View, maxDepth: Int, predicate: (View) -> Boolean): View? {
-        val queue = ArrayDeque<Pair<View, Int>>()
-        queue.add(root to 0)
-        var visited = 0
-        while (queue.isNotEmpty() && visited < 32) {
-            val (view, depth) = queue.removeFirst()
-            visited++
-            if (predicate(view)) return view
-            if (depth < maxDepth && view is ViewGroup && view !is AdapterView<*>) {
-                for (i in 0 until view.childCount) {
-                    queue.add(view.getChildAt(i) to depth + 1)
-                }
+            if (isVerticallyScrollableView(child)) {
+                return child
             }
         }
         return null
+    }
+
+    private fun isVerticallyScrollableView(view: View): Boolean =
+        view.canScrollVertically(-1) ||
+            view.canScrollVertically(1) ||
+            (view is AdapterView<*> && view !is AbsListView && view.count > 0)
+
+    private fun canTargetScrollVertically(target: View, fingerDeltaY: Float): Boolean {
+        val scrollDir = if (fingerDeltaY > 0f) -1 else 1
+        return if (target is AdapterView<*> && target !is AbsListView) {
+            true
+        } else {
+            target.canScrollVertically(scrollDir)
+        }
+    }
+
+    private fun canTargetScrollHorizontally(target: View, fingerDeltaX: Float): Boolean {
+        val scrollDir = if (fingerDeltaX > 0f) -1 else 1
+        return target.canScrollHorizontally(scrollDir)
     }
 }
 

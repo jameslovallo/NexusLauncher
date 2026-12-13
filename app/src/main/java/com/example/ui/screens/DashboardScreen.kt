@@ -148,9 +148,6 @@ import androidx.compose.ui.layout.ContentScale
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import com.example.data.service.IconPackOverridesStore
-import com.example.data.service.PlacedWidget
-import com.example.data.service.WidgetCapabilities
-import com.example.data.service.canResizeWidgetVertically
 import com.example.ui.components.AddContentModal
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.AppTextRow
@@ -170,7 +167,6 @@ import com.example.ui.components.SettingsModal
 import com.example.ui.components.SteamGamePosterCard
 import com.example.ui.components.TV_FAVORITES_MAX_COLUMNS
 import com.example.ui.components.TopNavBar
-import com.example.ui.components.WidgetActionsDialog
 import com.example.ui.components.WidgetPickerModal
 import com.example.ui.components.WidgetsPage
 import com.example.ui.components.symmetricSafeDrawingCutoutPadding
@@ -284,13 +280,10 @@ fun DashboardScreen(
     val showSettingsModal by viewModel.showSettingsModal.collectAsStateWithLifecycle()
     val placedWidgets by viewModel.placedWidgets.collectAsStateWithLifecycle()
     val showWidgetPicker by viewModel.showWidgetPicker.collectAsStateWithLifecycle()
-    var widgetActionTarget by remember { mutableStateOf<PlacedWidget?>(null) }
-    var resizingWidgetId by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(currentTab, placedWidgets) {
-        if (currentTab != MainLibraryTab.WIDGETS ||
-            (resizingWidgetId != null && placedWidgets.none { it.appWidgetId == resizingWidgetId })
-        ) {
-            resizingWidgetId = null
+    var isWidgetGestureActive by remember { mutableStateOf(false) }
+    LaunchedEffect(currentTab) {
+        if (currentTab != MainLibraryTab.WIDGETS) {
+            isWidgetGestureActive = false
         }
     }
     val favoriteActionItem by viewModel.favoriteActionItem.collectAsStateWithLifecycle()
@@ -496,7 +489,6 @@ fun DashboardScreen(
         !showAddModal &&
         !showSettingsModal &&
         !showWidgetPicker &&
-        widgetActionTarget == null &&
         weatherAppChooser == null
 
     // Per-card focus requesters, so focus can return to the item an overlay was opened from.
@@ -970,7 +962,7 @@ fun DashboardScreen(
                         // On the compact landscape Games page the poster row owns horizontal
                         // drags. Disabling pager dragging here stops its overscroll from
                         // revealing the Apps page; a drag above/below the row still switches.
-                        userScrollEnabled = !disablePagerSwipeInCompactGames,
+                        userScrollEnabled = !disablePagerSwipeInCompactGames && !isWidgetGestureActive,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
@@ -984,6 +976,10 @@ fun DashboardScreen(
                     ) { page ->
                         CompositionLocalProvider(LocalBringIntoViewSpec provides ambientBringIntoViewSpec) {
                             if (page == 0) {
+                                val widgetContext = LocalContext.current
+                                val widgetHostController = remember(widgetContext) {
+                                    AppWidgetHostController.get(widgetContext)
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1000,13 +996,18 @@ fun DashboardScreen(
                                         showFocusEffects = showFocusEffects && !navBarFocused,
                                         focusEnabled = widgetsCanFocus,
                                         firstItemFocusRequester = widgetsFirstFocusRequester,
-                                        resizingWidgetId = resizingWidgetId,
                                         onAddWidgetClick = { viewModel.openWidgetPicker() },
-                                        onWidgetLongClick = { widget -> widgetActionTarget = widget },
                                         onResizeWidget = { appWidgetId, heightDp ->
                                             viewModel.updatePlacedWidgetHeight(appWidgetId, heightDp)
                                         },
-                                        onFinishResizing = { resizingWidgetId = null },
+                                        onReorderWidgets = { reordered ->
+                                            viewModel.reorderPlacedWidgets(reordered)
+                                        },
+                                        onRemoveWidget = { widget ->
+                                            widgetHostController.deleteAppWidgetIdSafe(widget.appWidgetId)
+                                            viewModel.removePlacedWidget(widget.appWidgetId)
+                                        },
+                                        onWidgetGestureActiveChange = { isWidgetGestureActive = it },
                                         onNavigateUpToNav = {
                                             runCatching { navFirstFocusRequester.requestFocus() }
                                         },
@@ -1563,62 +1564,6 @@ fun DashboardScreen(
                 WidgetPickerModal(
                     onWidgetSelected = { viewModel.addPlacedWidget(it) },
                     onDismiss = { viewModel.closeWidgetPicker() }
-                )
-            }
-
-            // Widget Long-Press Actions Dialog
-            widgetActionTarget?.let { target ->
-                val activeTarget = placedWidgets.firstOrNull { it.appWidgetId == target.appWidgetId } ?: target
-                val context = LocalContext.current
-                val density = LocalDensity.current
-                val hostController = remember(context) { AppWidgetHostController.get(context) }
-                val info = remember(activeTarget.appWidgetId, hostController) {
-                    hostController.getAppWidgetInfoSafe(activeTarget.appWidgetId)
-                }
-                val caps = remember(info, density.density) {
-                    info?.let { WidgetCapabilities.fromProviderInfo(it, density.density) }
-                }
-                val idx = placedWidgets.indexOfFirst { it.appWidgetId == activeTarget.appWidgetId }
-                WidgetActionsDialog(
-                    widget = activeTarget,
-                    canMoveEarlier = idx > 0,
-                    canMoveLater = idx in 0 until placedWidgets.lastIndex,
-                    canResizeVertically = canResizeWidgetVertically(caps),
-                    isReconfigurable = info != null && hostController.isReconfigurable(info),
-                    onMoveEarlier = {
-                        viewModel.movePlacedWidget(activeTarget.appWidgetId, -1)
-                        widgetActionTarget = null
-                    },
-                    onMoveLater = {
-                        viewModel.movePlacedWidget(activeTarget.appWidgetId, 1)
-                        widgetActionTarget = null
-                    },
-                    onResizeVertically = {
-                        resizingWidgetId = activeTarget.appWidgetId
-                        widgetActionTarget = null
-                    },
-                    onToggleUniformPadding = { enabled ->
-                        viewModel.setPlacedWidgetUniformPadding(activeTarget.appWidgetId, enabled)
-                    },
-                    onChangeInternalPadding = { paddingDp ->
-                        viewModel.setPlacedWidgetInternalPadding(activeTarget.appWidgetId, paddingDp)
-                    },
-                    onReconfigure = {
-                        val activity = context.findActivity()
-                        widgetActionTarget = null
-                        if (activity != null) {
-                            hostController.launchConfigureActivity(activity, activeTarget.appWidgetId) {}
-                        }
-                    },
-                    onRemove = {
-                        if (resizingWidgetId == activeTarget.appWidgetId) {
-                            resizingWidgetId = null
-                        }
-                        hostController.deleteAppWidgetIdSafe(activeTarget.appWidgetId)
-                        viewModel.removePlacedWidget(activeTarget.appWidgetId)
-                        widgetActionTarget = null
-                    },
-                    onDismiss = { widgetActionTarget = null }
                 )
             }
 

@@ -17,14 +17,8 @@ data class PlacedWidget(
     val providerPackage: String,
     val providerClass: String,
     val label: String,
-    val customHeightDp: Int? = null,
-    val forceUniformPadding: Boolean = false,
-    val customInternalPaddingDp: Int? = null
-) {
-    val effectiveInternalPaddingDp: Int?
-        get() = customInternalPaddingDp?.coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP)
-            ?: if (forceUniformPadding) WIDGET_UNIFORM_PADDING_DP.value.roundToInt() else null
-}
+    val customHeightDp: Int? = null
+)
 
 /**
  * Pure sizing metadata extracted from [AppWidgetProviderInfo] so phone stacking and
@@ -78,10 +72,19 @@ data class WidgetSizingSpec(
  */
 val PIXEL_8_WIDGET_BASE_WIDTH = 390.dp
 val WIDGET_GRID_SPACING = 16.dp
-val WIDGET_UNIFORM_PADDING_DP = 12.dp
-const val WIDGET_MIN_INTERNAL_PADDING_DP = 0
-const val WIDGET_MAX_INTERNAL_PADDING_DP = 24
-const val WIDGET_INTERNAL_PADDING_STEP_DP = 2
+const val WIDGET_VERTICAL_RESIZE_SNAP_DP = 8
+
+fun snapWidgetHeightToStepDp(
+    rawHeightDp: Float,
+    range: ClosedRange<Dp>,
+    stepDp: Int = WIDGET_VERTICAL_RESIZE_SNAP_DP
+): Int {
+    val safeStep = stepDp.coerceAtLeast(1)
+    val minDp = range.start.value.roundToInt()
+    val maxDp = range.endInclusive.value.roundToInt().coerceAtLeast(minDp)
+    val snapped = (rawHeightDp / safeStep).roundToInt() * safeStep
+    return snapped.coerceIn(minDp, maxDp)
+}
 
 /**
  * Phones stack widgets vertically at full width; tablets, foldables (unfolded), and TVs
@@ -311,22 +314,13 @@ class WidgetStore(
                     val id = obj.optInt("id", -1)
                     if (id < 0) continue
                     val customHeight = obj.optInt("heightDp", -1).takeIf { it > 0 }
-                    val internalPaddingDp = if (obj.has("internalPaddingDp") && !obj.isNull("internalPaddingDp")) {
-                        obj.optInt("internalPaddingDp")
-                            .coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP)
-                    } else {
-                        null
-                    }
-                    val uniformPadding = obj.optBoolean("uniformPadding", internalPaddingDp != null)
                     add(
                         PlacedWidget(
                             appWidgetId = id,
                             providerPackage = obj.optString("pkg"),
                             providerClass = obj.optString("cls"),
                             label = obj.optString("label"),
-                            customHeightDp = customHeight,
-                            forceUniformPadding = uniformPadding,
-                            customInternalPaddingDp = internalPaddingDp
+                            customHeightDp = customHeight
                         )
                     )
                 }
@@ -344,10 +338,6 @@ class WidgetStore(
                     put("cls", w.providerClass)
                     put("label", w.label)
                     w.customHeightDp?.let { put("heightDp", it) }
-                    w.customInternalPaddingDp?.let {
-                        put("internalPaddingDp", it.coerceIn(WIDGET_MIN_INTERNAL_PADDING_DP, WIDGET_MAX_INTERNAL_PADDING_DP))
-                    }
-                    if (w.effectiveInternalPaddingDp != null) put("uniformPadding", true)
                 }
             )
         }
