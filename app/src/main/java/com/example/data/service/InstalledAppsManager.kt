@@ -476,15 +476,16 @@ class InstalledAppsManager(private val context: Context) {
         }
     }
 
-    /** Open the device's calendar app at today (used by the favorites date). */
+    /** Open the selected calendar app at today, or its home screen if it cannot handle the URI. */
     fun openCalendar(packageName: String? = null): Boolean {
         if (!packageName.isNullOrBlank()) {
             try {
                 context.startActivity(buildCalendarIntent(packageName))
                 return true
             } catch (_: Exception) {
-                // A saved calendar app may have been removed or stopped handling the URI.
+                // A selected app may not handle the calendar URI; keep the launch in that app.
             }
+            return launchApp(packageName)
         }
         return try {
             context.startActivity(buildCalendarIntent())
