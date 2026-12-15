@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -655,7 +656,7 @@ fun SettingsModal(
                 title = "Calendar",
                 description = "Choose the app that opens when you tap the date."
             ) {
-                var calendarMenuExpanded by remember { mutableStateOf(false) }
+                var calendarPickerVisible by remember { mutableStateOf(false) }
                 val selectedCalendarApp = calendarApps.firstOrNull {
                     it.packageName == calendarAppPackage
                 }
@@ -663,81 +664,40 @@ fun SettingsModal(
                     calendarAppPackage.isNullOrBlank() -> "System default"
                     else -> "Selected app unavailable"
                 }
-                ExposedDropdownMenuBox(
-                    expanded = calendarMenuExpanded,
-                    onExpandedChange = { calendarMenuExpanded = !calendarMenuExpanded },
+                Box(
                     modifier = Modifier.fillMaxWidth().testTag("calendar_apps_list")
                 ) {
-                    OutlinedTextField(
-                        value = calendarAppLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(
-                                expanded = calendarMenuExpanded
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
-                            .testTag("calendar_app_dropdown")
-                    )
-                    ExposedDropdownMenu(
-                        expanded = calendarMenuExpanded,
-                        onDismissRequest = { calendarMenuExpanded = false }
+                    OutlinedButton(
+                        onClick = { calendarPickerVisible = true },
+                        modifier = Modifier.fillMaxWidth().testTag("calendar_app_dropdown")
                     ) {
-                        val defaultSelected = calendarAppPackage.isNullOrBlank()
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "System default",
-                                    fontWeight = if (defaultSelected) FontWeight.Bold
-                                    else FontWeight.Medium
-                                )
-                            },
-                            onClick = {
-                                onSelectCalendarApp(null)
-                                calendarMenuExpanded = false
-                            },
-                            trailingIcon = {
-                                if (defaultSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            },
-                            modifier = Modifier.testTag("calendar_app_default")
-                        )
-                        calendarApps.forEach { app ->
-                            val selected = app.packageName == calendarAppPackage
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = app.label,
-                                        fontWeight = if (selected) FontWeight.Bold
-                                        else FontWeight.Medium
-                                    )
-                                },
-                                onClick = {
-                                    onSelectCalendarApp(app.packageName)
-                                    calendarMenuExpanded = false
-                                },
-                                trailingIcon = {
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.testTag("calendar_app_${app.packageName}")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = calendarAppLabel,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Choose calendar app"
                             )
                         }
                     }
+                }
+                if (calendarPickerVisible) {
+                    CalendarAppPickerDialog(
+                        apps = calendarApps,
+                        selectedPackage = calendarAppPackage,
+                        onSelect = { packageName ->
+                            onSelectCalendarApp(packageName)
+                            calendarPickerVisible = false
+                        },
+                        onDismiss = { calendarPickerVisible = false }
+                    )
                 }
             }
 

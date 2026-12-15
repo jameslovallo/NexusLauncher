@@ -199,15 +199,24 @@ class InstalledAppsManager(private val context: Context) {
             .toList()
     }
 
-    /** Apps that can open the calendar view URI used by the favorites date. */
+    /** Launchable user apps that can be selected as the favorites date's calendar target. */
     suspend fun getCalendarApps(): List<CalendarApp> = withContext(Dispatchers.IO) {
-        val intent = buildCalendarIntent()
-        queryIntentActivitiesCompat(intent)
+        queryLauncherActivities()
             .asSequence()
             .mapNotNull { resolveInfo ->
-                val packageName = resolveInfo.activityInfo?.packageName ?: return@mapNotNull null
+                val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
+                val applicationInfo = activityInfo.applicationInfo ?: return@mapNotNull null
+                val packageName = activityInfo.packageName
                 if (packageName == context.packageName) return@mapNotNull null
-                CalendarApp(packageName, resolveInfo.loadLabel(packageManager).toString())
+                val isSystemApp = (applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val isUpdatedSystemApp =
+                    (applicationInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                if (isSystemApp && !isUpdatedSystemApp) return@mapNotNull null
+                val label = runCatching { resolveInfo.loadLabel(packageManager).toString() }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: packageName
+                CalendarApp(packageName, label)
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
