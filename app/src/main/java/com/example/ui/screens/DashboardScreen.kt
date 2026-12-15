@@ -1898,6 +1898,8 @@ private fun DashboardSettingsOverlay(
     val weatherError by viewModel.weatherError.collectAsStateWithLifecycle()
     val weatherApps by viewModel.weatherApps.collectAsStateWithLifecycle()
     val weatherAppPackage by viewModel.weatherAppPackage.collectAsStateWithLifecycle()
+    val calendarApps by viewModel.calendarApps.collectAsStateWithLifecycle()
+    val calendarAppPackage by viewModel.calendarAppPackage.collectAsStateWithLifecycle()
     val librarySyncBusy by viewModel.librarySyncBusy.collectAsStateWithLifecycle()
     val librarySyncStatus by viewModel.librarySyncStatus.collectAsStateWithLifecycle()
     val librarySyncConfigured by viewModel.librarySyncConfigured.collectAsStateWithLifecycle()
@@ -1926,6 +1928,8 @@ private fun DashboardSettingsOverlay(
         temperatureUnit = temperatureUnit,
         weatherApps = weatherApps,
         weatherAppPackage = weatherAppPackage,
+        calendarApps = calendarApps,
+        calendarAppPackage = calendarAppPackage,
         librarySyncBusy = librarySyncBusy,
         librarySyncStatus = librarySyncStatus,
         librarySyncConfigured = librarySyncConfigured,
@@ -1952,6 +1956,7 @@ private fun DashboardSettingsOverlay(
         onWeatherZipChange = { viewModel.setWeatherZip(it) },
         onTemperatureUnitChange = { viewModel.setTemperatureUnit(it) },
         onSelectWeatherApp = { viewModel.setWeatherAppPackage(it) },
+        onSelectCalendarApp = { viewModel.setCalendarAppPackage(it) },
         onOpenAccessibilitySettings = { viewModel.openAccessibilitySettings() },
         onChooseSyncFolder = { viewModel.chooseSyncFolder(it) },
         onConnectGoogleDrive = { viewModel.connectGoogleDrive() },

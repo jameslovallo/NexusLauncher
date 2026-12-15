@@ -29,6 +29,25 @@ data class WeatherApp(
     val label: String
 )
 
+data class CalendarApp(
+    val packageName: String,
+    val label: String
+)
+
+internal fun buildCalendarIntent(
+    packageName: String? = null,
+    timeMillis: Long = System.currentTimeMillis()
+): Intent {
+    val uri = CalendarContract.CONTENT_URI.buildUpon()
+        .appendPath("time")
+        .appendPath(timeMillis.toString())
+        .build()
+    return Intent(Intent.ACTION_VIEW, uri).apply {
+        packageName?.takeIf { it.isNotBlank() }?.let(::setPackage)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+}
+
 class InstalledAppsManager(private val context: Context) {
     private val packageManager: PackageManager = context.packageManager
 
@@ -174,6 +193,21 @@ class InstalledAppsManager(private val context: Context) {
                         WEATHER_PACKAGE_HINTS.any { normalizedPackage.contains(it) } ||
                         WEATHER_LABEL_HINTS.any { normalizedLabel.contains(it) }
                 if (!looksLikeWeather) null else WeatherApp(pkg, label)
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
+            .toList()
+    }
+
+    /** Apps that can open the calendar view URI used by the favorites date. */
+    suspend fun getCalendarApps(): List<CalendarApp> = withContext(Dispatchers.IO) {
+        val intent = buildCalendarIntent()
+        queryIntentActivitiesCompat(intent)
+            .asSequence()
+            .mapNotNull { resolveInfo ->
+                val packageName = resolveInfo.activityInfo?.packageName ?: return@mapNotNull null
+                if (packageName == context.packageName) return@mapNotNull null
+                CalendarApp(packageName, resolveInfo.loadLabel(packageManager).toString())
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
@@ -434,17 +468,17 @@ class InstalledAppsManager(private val context: Context) {
     }
 
     /** Open the device's calendar app at today (used by the favorites date). */
-    fun openCalendar(): Boolean {
-        return try {
-            val today = System.currentTimeMillis().toString()
-            val uri = CalendarContract.CONTENT_URI.buildUpon()
-                .appendPath("time")
-                .appendPath(today)
-                .build()
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun openCalendar(packageName: String? = null): Boolean {
+        if (!packageName.isNullOrBlank()) {
+            try {
+                context.startActivity(buildCalendarIntent(packageName))
+                return true
+            } catch (_: Exception) {
+                // A saved calendar app may have been removed or stopped handling the URI.
             }
-            context.startActivity(intent)
+        }
+        return try {
+            context.startActivity(buildCalendarIntent())
             true
         } catch (_: Exception) {
             false

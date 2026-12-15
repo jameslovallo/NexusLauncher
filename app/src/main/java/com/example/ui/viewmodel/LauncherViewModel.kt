@@ -23,6 +23,7 @@ import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import com.example.data.repository.GameRepository
 import com.example.data.service.AmazonLunaService
+import com.example.data.service.CalendarApp
 import com.example.data.service.DriveAuthAccount
 import com.example.data.service.DriveAuthorizationRequiredException
 import com.example.data.service.DriveAuthorizationStep
@@ -277,6 +278,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Non-null while the user is choosing between multiple installed weather apps.
     private val _weatherAppChooser = MutableStateFlow<List<WeatherApp>?>(null)
     val weatherAppChooser: StateFlow<List<WeatherApp>?> = _weatherAppChooser.asStateFlow()
+
+    private val _calendarAppPackage = MutableStateFlow(
+        prefs.getString(KEY_CALENDAR_APP_PACKAGE, null)?.takeIf { it.isNotBlank() }
+    )
+    val calendarAppPackage: StateFlow<String?> = _calendarAppPackage.asStateFlow()
+
+    private val _calendarApps = MutableStateFlow<List<CalendarApp>>(emptyList())
+    val calendarApps: StateFlow<List<CalendarApp>> = _calendarApps.asStateFlow()
 
     private val _weatherInfo = MutableStateFlow<WeatherInfo?>(null)
     val weatherInfo: StateFlow<WeatherInfo?> = _weatherInfo.asStateFlow()
@@ -794,7 +803,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openCalendarApp() {
-        installedAppsManager.openCalendar()
+        installedAppsManager.openCalendar(_calendarAppPackage.value)
     }
 
     /** Pull down the notification shade from the favorites home. */
@@ -1514,6 +1523,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openSettingsModal() {
         refreshLibrarySyncState()
         refreshWeatherApps()
+        refreshCalendarApps()
         refreshIconPacks(includePackIcons = true)
         _showSettingsModal.value = true
     }
@@ -1612,6 +1622,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString("weather_app_package", packageName).apply()
         _weatherAppPackage.value = packageName
         _weatherAppChooser.value = null
+    }
+
+    fun refreshCalendarApps() {
+        viewModelScope.launch {
+            _calendarApps.value = runCatching { installedAppsManager.getCalendarApps() }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    fun setCalendarAppPackage(packageName: String?) {
+        val selectedPackage = packageName?.takeIf { it.isNotBlank() }
+        if (selectedPackage == null) {
+            prefs.edit().remove(KEY_CALENDAR_APP_PACKAGE).apply()
+        } else {
+            prefs.edit().putString(KEY_CALENDAR_APP_PACKAGE, selectedPackage).apply()
+        }
+        _calendarAppPackage.value = selectedPackage
     }
 
     fun dismissWeatherAppChooser() {
@@ -2587,6 +2614,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_STREAMING_CLIENTS_AS_APPS_DONE = "streaming_clients_as_apps_v1_done"
         private const val KEY_TV_WALLPAPER_URL = "tv_wallpaper_url"
         private const val KEY_APP_GRID_COLUMNS = "app_grid_columns"
+        private const val KEY_CALENDAR_APP_PACKAGE = "calendar_app_package"
     }
 }
 

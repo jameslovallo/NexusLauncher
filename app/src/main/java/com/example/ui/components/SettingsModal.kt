@@ -130,6 +130,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.GameItem
+import com.example.data.service.CalendarApp
 import com.example.data.service.DriveDeviceCodeSession
 import com.example.data.service.IconPackInfo
 import com.example.data.service.LibrarySyncMode
@@ -166,6 +167,8 @@ fun SettingsModal(
     temperatureUnit: TemperatureUnit,
     weatherApps: List<WeatherApp>,
     weatherAppPackage: String?,
+    calendarApps: List<CalendarApp> = emptyList(),
+    calendarAppPackage: String? = null,
     librarySyncBusy: Boolean,
     librarySyncStatus: String?,
     librarySyncConfigured: Boolean,
@@ -187,6 +190,7 @@ fun SettingsModal(
     onWeatherZipChange: (String) -> Unit,
     onTemperatureUnitChange: (TemperatureUnit) -> Unit,
     onSelectWeatherApp: (String) -> Unit,
+    onSelectCalendarApp: (String?) -> Unit = {},
     onOpenAccessibilitySettings: () -> Unit,
     onChooseSyncFolder: (Uri) -> Unit,
     onSyncLibraryNow: () -> Unit,
@@ -643,6 +647,98 @@ fun SettingsModal(
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SettingsSection(
+                title = "Calendar",
+                description = "Choose the app that opens when you tap the date."
+            ) {
+                var calendarMenuExpanded by remember { mutableStateOf(false) }
+                val selectedCalendarApp = calendarApps.firstOrNull {
+                    it.packageName == calendarAppPackage
+                }
+                val calendarAppLabel = selectedCalendarApp?.label ?: when {
+                    calendarAppPackage.isNullOrBlank() -> "System default"
+                    else -> "Selected app unavailable"
+                }
+                ExposedDropdownMenuBox(
+                    expanded = calendarMenuExpanded,
+                    onExpandedChange = { calendarMenuExpanded = !calendarMenuExpanded },
+                    modifier = Modifier.fillMaxWidth().testTag("calendar_apps_list")
+                ) {
+                    OutlinedTextField(
+                        value = calendarAppLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(
+                                expanded = calendarMenuExpanded
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor()
+                            .testTag("calendar_app_dropdown")
+                    )
+                    ExposedDropdownMenu(
+                        expanded = calendarMenuExpanded,
+                        onDismissRequest = { calendarMenuExpanded = false }
+                    ) {
+                        val defaultSelected = calendarAppPackage.isNullOrBlank()
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "System default",
+                                    fontWeight = if (defaultSelected) FontWeight.Bold
+                                    else FontWeight.Medium
+                                )
+                            },
+                            onClick = {
+                                onSelectCalendarApp(null)
+                                calendarMenuExpanded = false
+                            },
+                            trailingIcon = {
+                                if (defaultSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("calendar_app_default")
+                        )
+                        calendarApps.forEach { app ->
+                            val selected = app.packageName == calendarAppPackage
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = app.label,
+                                        fontWeight = if (selected) FontWeight.Bold
+                                        else FontWeight.Medium
+                                    )
+                                },
+                                onClick = {
+                                    onSelectCalendarApp(app.packageName)
+                                    calendarMenuExpanded = false
+                                },
+                                trailingIcon = {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("calendar_app_${app.packageName}")
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
