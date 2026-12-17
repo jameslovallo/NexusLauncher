@@ -224,8 +224,8 @@ fun AddContentModal(
                     Text(
                         text = when (subView) {
                             AddModalSubView.OPTIONS -> "Discover"
-                            AddModalSubView.ADD_GFN -> "Add GeForce Now Game"
-                            AddModalSubView.ADD_LUNA -> "Add Amazon Luna Game"
+                            AddModalSubView.ADD_GFN -> "GeForce"
+                            AddModalSubView.ADD_LUNA -> "Luna"
                             AddModalSubView.ADD_WEB_URL -> "Add Web URL"
                             AddModalSubView.ADD_SYSTEM_SHORTCUT -> "Add System Shortcut"
                         },

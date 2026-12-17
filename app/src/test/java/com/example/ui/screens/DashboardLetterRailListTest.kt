@@ -104,7 +104,7 @@ class DashboardLetterRailListTest {
             composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom -
                 LETTER_RAIL_BOTTOM_GAP_DP * density
         assertEquals(
-            "First app row should start 4 inches from the bottom",
+            "First app row should start 3 inches from the bottom",
             expectedRowNodeTop,
             composeRule.onNodeWithTag("app_row_app_A_1").fetchSemanticsNode().boundsInRoot.top,
             4f
@@ -119,7 +119,7 @@ class DashboardLetterRailListTest {
         composeRule.onNodeWithTag("app_letter_header_D").assertIsDisplayed()
         composeRule.onNodeWithTag("app_row_app_D_1").assertIsDisplayed()
         assertEquals(
-            "Tapped section's first row should snap to the 4-inch line",
+            "Tapped section's first row should snap to the 3-inch line",
             expectedRowNodeTop,
             composeRule.onNodeWithTag("app_row_app_D_1").fetchSemanticsNode().boundsInRoot.top,
             4f
@@ -135,7 +135,7 @@ class DashboardLetterRailListTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("app_row_app_M_1").assertIsDisplayed()
         assertTrue(
-            "Late sections should sit lower than the 4-inch line",
+            "Late sections should sit lower than the 3-inch line",
             composeRule.onNodeWithTag("app_row_app_M_1")
                 .fetchSemanticsNode().boundsInRoot.top > expectedRowNodeTop + 4f
         )

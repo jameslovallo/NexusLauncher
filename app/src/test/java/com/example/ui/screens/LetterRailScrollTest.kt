@@ -68,7 +68,7 @@ class LetterRailScrollTest {
         val firstRowIndex = entries.indexOfFirst { it is AppListEntry.App }
         lateinit var listState: androidx.compose.foundation.lazy.LazyListState
         var selectedLetter: String? = null
-        var fourInPx = 0
+        var threeInPx = 0
         var expectedTopMarginPx = 0
         val testHeight = 800.dp
 
@@ -78,7 +78,7 @@ class LetterRailScrollTest {
                 listState = state
                 val gridState = rememberLazyGridState()
                 val scope = rememberCoroutineScope()
-                fourInPx = with(LocalDensity.current) {
+                threeInPx = with(LocalDensity.current) {
                     LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
                 }
                 expectedTopMarginPx = with(LocalDensity.current) {
@@ -109,7 +109,7 @@ class LetterRailScrollTest {
                                     index + 2,
                                     letterRailScrollOffset(
                                         state.layoutInfo.viewportSize.height,
-                                        fourInPx
+                                        threeInPx
                                     )
                                 )
                             }
@@ -123,7 +123,7 @@ class LetterRailScrollTest {
         val initialFirstRow = listState.layoutInfo.visibleItemsInfo.firstOrNull {
             it.index == firstRowIndex + 1
         }
-        assertTrue("First app row should start at the 4-inch line", initialFirstRow != null)
+        assertTrue("First app row should start at the 3-inch line", initialFirstRow != null)
         val listTopPx = composeRule.onNodeWithTag("apps_list")
             .fetchSemanticsNode().boundsInRoot.top.roundToInt()
         assertEquals(expectedTopMarginPx, listTopPx + initialFirstRow!!.offset)
@@ -238,7 +238,7 @@ class LetterRailScrollTest {
         val firstRowIndex = entries.indexOfFirst { it is AppListEntry.App }
         lateinit var gridState: LazyGridState
         var selectedLetter: String? = null
-        var fourInPx = 0
+        var threeInPx = 0
         var expectedTopMarginPx = 0
         val testHeight = 800.dp
 
@@ -248,7 +248,7 @@ class LetterRailScrollTest {
                 val state = rememberLazyGridState()
                 gridState = state
                 val scope = rememberCoroutineScope()
-                fourInPx = with(LocalDensity.current) {
+                threeInPx = with(LocalDensity.current) {
                     LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
                 }
                 expectedTopMarginPx = with(LocalDensity.current) {
@@ -277,7 +277,7 @@ class LetterRailScrollTest {
                                     index + 2,
                                     letterRailScrollOffset(
                                         state.layoutInfo.viewportSize.height,
-                                        fourInPx
+                                        threeInPx
                                     )
                                 )
                             }
@@ -291,7 +291,7 @@ class LetterRailScrollTest {
         val initialFirstRow = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
             it.index == firstRowIndex + 1
         }
-        assertTrue("First app row should start at the 4-inch line", initialFirstRow != null)
+        assertTrue("First app row should start at the 3-inch line", initialFirstRow != null)
         val gridTopPx = composeRule.onNodeWithTag("apps_grid")
             .fetchSemanticsNode().boundsInRoot.top.roundToInt()
         assertEquals(expectedTopMarginPx, gridTopPx + initialFirstRow!!.offset.y)

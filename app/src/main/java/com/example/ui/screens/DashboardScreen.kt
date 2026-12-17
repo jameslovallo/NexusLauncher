@@ -2374,7 +2374,7 @@ internal sealed interface AppListEntry {
 }
 
 // Android's layout convention is 160dp per inch.
-internal const val LETTER_RAIL_BOTTOM_GAP_DP = 4 * 160
+internal const val LETTER_RAIL_BOTTOM_GAP_DP = 3 * 160
 
 // The scroll offset is relative to the content start, which sits below the list's top
 // content padding. Subtract that padding so the target row lands at the same absolute
@@ -2478,7 +2478,7 @@ internal fun AppsAlphabeticalList(
     fun requesterForId(id: String): FocusRequester =
         itemFocusRequester?.invoke(id) ?: fallbackRequesters.requesterFor(id)
     val drawerScope = rememberCoroutineScope()
-    // The 4-inch line aligns the top of the first app row, not the section header above it,
+    // The 3-inch line aligns the top of the first app row, not the section header above it,
     // so measure the header once and lift the rail spacer by its height.
     var letterHeaderHeightPx by remember { mutableIntStateOf(0) }
 

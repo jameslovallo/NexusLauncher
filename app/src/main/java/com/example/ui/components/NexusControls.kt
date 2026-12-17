@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -383,6 +384,7 @@ fun NexusIconBadge(
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     contentTint: Color = tint,
     size: androidx.compose.ui.unit.Dp = NexusSize.rowIcon,
+    shape: Shape = NexusShape.control,
     testTag: String? = null,
     contentDescription: String? = null
 ) {
@@ -390,7 +392,7 @@ fun NexusIconBadge(
     Box(
         modifier = modifier
             .size(size)
-            .clip(NexusShape.control)
+            .clip(shape)
             .background(container)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
@@ -403,7 +405,7 @@ fun NexusIconBadge(
                 onError = { imageFailed = true },
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(NexusShape.control)
+                    .clip(shape)
             )
         } else if (icon != null) {
             Icon(
@@ -466,6 +468,7 @@ fun NexusOptionCard(
                 container = MaterialTheme.colorScheme.primaryContainer,
                 contentTint = MaterialTheme.colorScheme.onPrimaryContainer,
                 size = NexusSize.optionIcon,
+                shape = CircleShape,
                 testTag = badgeTag
             )
             Spacer(modifier = Modifier.width(NexusSpacing.md))
