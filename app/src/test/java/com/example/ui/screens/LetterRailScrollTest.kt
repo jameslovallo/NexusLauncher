@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -362,5 +363,80 @@ class LetterRailScrollTest {
             firstSection != null
         )
         assertEquals(expectedTopMarginPx, gridTopPx + firstSection!!.offset.y)
+    }
+
+    @Test
+    fun `letter rail targets the active layout after switching between text and icons`() {
+        val entries = buildAppListEntries(sampleApps())
+        val target = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "M" }
+        lateinit var listState: androidx.compose.foundation.lazy.LazyListState
+        lateinit var gridState: LazyGridState
+        val layoutState = mutableStateOf(FavoritesLayout.TEXT)
+
+        composeRule.setContent {
+            MaterialTheme {
+                val activeLayout = layoutState.value
+                val list = rememberLazyListState()
+                val grid = rememberLazyGridState()
+                listState = list
+                gridState = grid
+                val scope = rememberCoroutineScope()
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    AppsAlphabeticalList(
+                        entries = entries,
+                        focusedItemId = null,
+                        layout = activeLayout,
+                        showFocusEffects = false,
+                        listState = list,
+                        gridState = grid,
+                        showAlphabetRail = true,
+                        onAppClick = {},
+                        onAppLongClick = {},
+                        // Mimic the dashboard: each layout recomposition supplies a callback
+                        // bound to the list or grid active at that time.
+                        onLetterSelected = { letter ->
+                            val index = entries.indexOfFirst {
+                                it is AppListEntry.Letter && it.letter == letter
+                            }
+                            if (index >= 0) scope.launch {
+                                if (activeLayout == FavoritesLayout.TEXT) {
+                                    list.scrollToItem(index + 2, 0)
+                                } else {
+                                    grid.scrollToItem(index + 2, 0)
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { layoutState.value = FavoritesLayout.ICONS }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alphabet_rail_letter_M").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "The visible icon grid should jump to M after switching from text",
+            target + 2,
+            gridState.firstVisibleItemIndex
+        )
+
+        composeRule.runOnIdle { layoutState.value = FavoritesLayout.TEXT }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alphabet_rail_letter_D").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        val dTarget = entries.indexOfFirst { it is AppListEntry.Letter && it.letter == "D" }
+        assertEquals(
+            "The visible text list should jump to D after switching back",
+            dTarget + 2,
+            listState.firstVisibleItemIndex
+        )
     }
 }

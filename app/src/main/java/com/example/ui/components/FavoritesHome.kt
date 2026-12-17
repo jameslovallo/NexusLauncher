@@ -298,7 +298,7 @@ fun FavoritesHome(
                     dateRowModifier = emptyDateMod
                 )
 
-                Spacer(modifier = Modifier.height(if (isTvLayout) 22.dp else 34.dp))
+                Spacer(modifier = Modifier.height(if (isTvLayout) 18.dp else 28.dp))
             }
 
             if (favorites.isEmpty()) {

@@ -3186,6 +3186,10 @@ private fun AlphabetRail(
     var letterTextHeightPx by remember { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    // Layout changes replace [onLetterSelected] with a callback that targets the new list or
+    // grid. The gesture detector is keyed by letter geometry, so keep the latest callback
+    // instead of retaining the one captured when the rail first appeared.
+    val currentOnLetterSelected by rememberUpdatedState(onLetterSelected)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -3248,7 +3252,7 @@ private fun AlphabetRail(
                             if (letter == null || letter == lastReported) return
                             lastReported = letter
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onLetterSelected(letter)
+                            currentOnLetterSelected(letter)
                         }
 
                         report(letterAt(down.position.y))
