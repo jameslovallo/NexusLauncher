@@ -200,8 +200,8 @@ fun resolveWidgetCornerRadius(context: android.content.Context, density: Float):
 }
 
 /**
- * UI state for one drag or resize gesture. Kept in one holder so the list, masonry grid,
- * remove target and gesture modifier all read and update the same values.
+ * UI state for one drag or resize gesture. Kept in one holder so the list, masonry grid
+ * and gesture modifiers all read and update the same values.
  */
 @Stable
 private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
