@@ -248,7 +248,8 @@ class AppWidgetHostController private constructor(
     }
 
     fun installedProvidersSafe(): List<AppWidgetProviderInfo> =
-        runCatching { manager?.installedProviders.orEmpty() }.getOrDefault(emptyList())
+        runCatching { manager?.installedProviders.orEmpty().filterNotNull() }
+            .getOrDefault(emptyList())
 
     fun getAppWidgetInfoSafe(appWidgetId: Int): AppWidgetProviderInfo? =
         runCatching { manager?.getAppWidgetInfo(appWidgetId) }.getOrNull()
@@ -259,7 +260,8 @@ class AppWidgetHostController private constructor(
 
     fun requiresConfiguration(info: AppWidgetProviderInfo): Boolean {
         val configureComponent = info.configure ?: return false
-        if (configureComponent.className.isBlank()) return false
+        val configureClass = configureComponent.className ?: return false
+        if (configureClass.isBlank()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val optional = (info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
             if (optional) return false

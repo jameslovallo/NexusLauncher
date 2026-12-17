@@ -1282,11 +1282,11 @@ fun WidgetPickerModal(
     fun finishBinding(widgetId: Int, info: AppWidgetProviderInfo) {
         val label = runCatching { info.loadLabel(pm).toString() }.getOrNull()
             ?.takeIf { it.isNotBlank() }
-            ?: info.provider.shortClassName.removePrefix(".")
+            ?: info.provider.shortClassName.orEmpty().removePrefix(".")
         val placed = PlacedWidget(
             appWidgetId = widgetId,
-            providerPackage = info.provider.packageName,
-            providerClass = info.provider.className,
+            providerPackage = info.provider.packageName.orEmpty(),
+            providerClass = info.provider.className.orEmpty(),
             label = label
         )
         if (hostController.requiresConfiguration(info) && activity != null) {
@@ -1348,12 +1348,13 @@ fun WidgetPickerModal(
 
     val providers = remember(hostController, pm, context) {
         hostController.installedProvidersSafe().map { info ->
+            val providerPackage = info.provider.packageName.orEmpty()
             val widgetLabel = runCatching { info.loadLabel(pm).toString() }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
-                ?: info.provider.shortClassName.removePrefix(".")
+                ?: info.provider.shortClassName.orEmpty().removePrefix(".")
             val appLabel = runCatching {
-                val appInfo = pm.getApplicationInfo(info.provider.packageName, 0)
+                val appInfo = pm.getApplicationInfo(providerPackage, 0)
                 pm.getApplicationLabel(appInfo).toString()
             }.getOrNull().orEmpty()
             val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1366,8 +1367,8 @@ fun WidgetPickerModal(
             WidgetProviderEntry(
                 info = info,
                 widgetLabel = widgetLabel,
-                appLabel = appLabel.ifBlank { info.provider.packageName },
-                appPackage = info.provider.packageName,
+                appLabel = appLabel.ifBlank { providerPackage },
+                appPackage = providerPackage,
                 description = description
             )
         }
@@ -1697,16 +1698,23 @@ private fun WidgetProviderPreviewCard(
             val previewWidth = (previewHeight * aspectRatio).coerceAtMost(maxWidth)
             val previewWidthPx = with(density) { previewWidth.roundToPx() }.coerceIn(64, 1024)
             val previewHeightPx = with(density) { previewHeight.roundToPx() }.coerceIn(64, 1024)
+            val previewLayoutKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                entry.info.previewLayout
+            } else {
+                0
+            }
             val previewBitmap = remember(
                 entry.info.provider,
-                entry.info.previewLayout,
+                previewLayoutKey,
                 entry.info.previewImage,
                 entry.info.initialLayout,
                 previewWidthPx,
                 previewHeightPx,
                 context
             ) {
-                renderWidgetPreviewBitmap(context, entry.info, previewWidthPx, previewHeightPx)
+                runCatching {
+                    renderWidgetPreviewBitmap(context, entry.info, previewWidthPx, previewHeightPx)
+                }.getOrNull()
             }
             Box(
                 modifier = Modifier
@@ -1862,18 +1870,19 @@ private fun renderWidgetPreviewBitmap(
         }
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.previewLayout != 0) {
+    val previewLayout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.previewLayout else 0
+    if (previewLayout != 0) {
         renderRemoteViewsLayoutPreview(
             context = context,
             packageName = info.provider.packageName,
-            layoutRes = info.previewLayout,
+            layoutRes = previewLayout,
             width = width,
             height = height
         )?.let { return it }
         renderPackageLayoutPreview(
             context = context,
             packageName = info.provider.packageName,
-            layoutRes = info.previewLayout,
+            layoutRes = previewLayout,
             width = width,
             height = height
         )?.let { return it }
