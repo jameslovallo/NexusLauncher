@@ -150,6 +150,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import com.example.data.service.PlacedWidget
 import com.example.data.service.WIDGET_GRID_SPACING
+import com.example.data.service.WIDGET_RESIZE_GRID_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetSizingSpec
 import com.example.data.service.canResizeWidget
@@ -462,7 +463,8 @@ private fun computeDropReorderedWidgets(
     pointerX: Float,
     pointerY: Float,
     spacingPx: Float,
-    density: Float
+    density: Float,
+    availableWidthDp: Float
 ): List<PlacedWidget>? {
     val draggedRowIndex = rows.indexOfFirst { row ->
         row.entries.any { it.widget.appWidgetId == draggedWidgetId }
@@ -484,13 +486,139 @@ private fun computeDropReorderedWidgets(
 
     val anchorWidgetId: Int
     val insertAfter: Boolean
+    val fittedWidths = mutableMapOf<Int, Int>()
     if (targetRowBounds != null) {
         val targetRow = rows[targetRowBounds.index]
-        insertAfter = pointerY >= targetRowBounds.offsetY + targetRowBounds.height / 2f
-        anchorWidgetId = if (insertAfter) {
-            targetRow.entries.last().widget.appWidgetId
+        val targetEntries = targetRow.entries
+        val draggedEntry = draggedRow.entries[draggedEntryIndex]
+        val spacingDp = if (density > 0f) spacingPx / density else 0f
+        val targetWidthsDp = targetEntries.map { it.displayWidthDp.value }
+        val existingWidthDp = targetWidthsDp.sum()
+        val gapsDp = spacingDp * targetEntries.size
+        val remainingForDraggedDp = availableWidthDp - existingWidthDp - gapsDp
+        val draggedWidthDp = draggedEntry.sizing.targetWidthDp.value
+        var finalTargetWidthsDp = targetWidthsDp
+        var finalDraggedWidthDp = draggedWidthDp
+        if (draggedWidthDp > remainingForDraggedDp + 0.5f && draggedEntry.canResizeWidth) {
+            val minWidthDp = draggedEntry.widthRange.start.value
+            if (remainingForDraggedDp + 0.5f >= minWidthDp) {
+                val grid = WIDGET_RESIZE_GRID_DP.toFloat()
+                val floored = kotlin.math.floor(remainingForDraggedDp / grid) * grid
+                val candidate = maxOf(minWidthDp, floored)
+                    .coerceAtMost(remainingForDraggedDp)
+                if (candidate + 0.5f >= minWidthDp) {
+                    val fitted = candidate.roundToInt()
+                    fittedWidths[draggedWidgetId] = fitted
+                    finalDraggedWidthDp = fitted.toFloat()
+                }
+            }
+        }
+        val fitsAfterDraggedShrink = existingWidthDp + gapsDp + finalDraggedWidthDp <=
+            availableWidthDp + 0.5f
+        if (!fitsAfterDraggedShrink) {
+            // Also shrink the target row if every widget that needs to shrink supports it.
+            val allEntries = targetEntries + draggedEntry
+            val currentWidths = targetWidthsDp + draggedWidthDp
+            val entryMins = targetEntries.map { it.widthRange.start.value } +
+                draggedEntry.widthRange.start.value
+            val entryResizable = targetEntries.map { it.canResizeWidth } +
+                draggedEntry.canResizeWidth
+            val minimumFinalWidths = allEntries.indices.map { i ->
+                if (entryResizable[i]) entryMins[i] else currentWidths[i]
+            }
+            val availableForWidths = availableWidthDp - gapsDp
+            if (minimumFinalWidths.sum() <= availableForWidths + 0.5f) {
+                val resultWidths = DoubleArray(allEntries.size) { i ->
+                    minimumFinalWidths[i].toDouble()
+                }
+                var leftover = availableForWidths - resultWidths.sum()
+                if (leftover > 0.01) {
+                    val flexible = allEntries.indices.filter { i ->
+                        entryResizable[i] && currentWidths[i] > minimumFinalWidths[i] + 0.5f
+                    }
+                    while (leftover > 0.01) {
+                        val withRoom = flexible.filter { i ->
+                            resultWidths[i] < currentWidths[i] - 0.01
+                        }
+                        if (withRoom.isEmpty()) break
+                        val share = leftover / withRoom.size
+                        for (i in withRoom) {
+                            val room = currentWidths[i] - resultWidths[i]
+                            val add = minOf(room, share)
+                            if (add > 0.01) {
+                                resultWidths[i] += add
+                                leftover -= add
+                            }
+                        }
+                    }
+                }
+                val grid = WIDGET_RESIZE_GRID_DP.toDouble()
+                val intWidths = IntArray(allEntries.size)
+                var fitsOnGrid = true
+                for (i in allEntries.indices) {
+                    if (!entryResizable[i]) {
+                        intWidths[i] = currentWidths[i].roundToInt()
+                        continue
+                    }
+                    var width = kotlin.math.floor(resultWidths[i] / grid) * grid
+                    if (width < minimumFinalWidths[i]) width = minimumFinalWidths[i].toDouble()
+                    if (width > currentWidths[i]) width = currentWidths[i].toDouble()
+                    intWidths[i] = width.roundToInt()
+                    if (intWidths[i].toDouble() > resultWidths[i] + 0.5) {
+                        fitsOnGrid = false
+                    }
+                }
+                if (fitsOnGrid && intWidths.sum().toFloat() <= availableForWidths + 0.5f) {
+                    finalTargetWidthsDp = intWidths.dropLast(1).map { it.toFloat() }
+                    finalDraggedWidthDp = intWidths.last().toFloat()
+                    for (i in targetEntries.indices) {
+                        val newWidth = intWidths[i]
+                        if (newWidth != currentWidths[i].roundToInt()) {
+                            fittedWidths[targetEntries[i].widget.appWidgetId] = newWidth
+                        }
+                    }
+                    val newDraggedWidth = intWidths.last()
+                    if (newDraggedWidth != draggedWidthDp.roundToInt()) {
+                        fittedWidths[draggedWidgetId] = newDraggedWidth
+                    }
+                }
+            }
+        }
+        val rowFitsTogether = finalTargetWidthsDp.sum() + gapsDp + finalDraggedWidthDp <=
+            availableWidthDp + 0.5f
+        if (rowFitsTogether) {
+            // Drop beside the specific widget under the finger.
+            val localX = pointerX - targetRowBounds.offsetX
+            var left = 0f
+            var chosenIndex = 0
+            var chosenCenter = 0f
+            var nearestDistance = Float.MAX_VALUE
+            for (i in targetEntries.indices) {
+                val width = targetWidthsDp[i]
+                val center = left + width / 2f
+                val inside = localX >= left && localX <= left + width
+                val distance = kotlin.math.abs(localX - center)
+                if (inside) {
+                    chosenIndex = i
+                    chosenCenter = center
+                    break
+                }
+                if (distance < nearestDistance) {
+                    nearestDistance = distance
+                    chosenIndex = i
+                    chosenCenter = center
+                }
+                left += width + spacingPx
+            }
+            anchorWidgetId = targetEntries[chosenIndex].widget.appWidgetId
+            insertAfter = localX >= chosenCenter
         } else {
-            targetRow.entries.first().widget.appWidgetId
+            insertAfter = pointerY >= targetRowBounds.offsetY + targetRowBounds.height / 2f
+            anchorWidgetId = if (insertAfter) {
+                targetEntries.last().widget.appWidgetId
+            } else {
+                targetEntries.first().widget.appWidgetId
+            }
         }
     } else if (draggedRow.entries.size > 1) {
         val widthsPx = draggedRow.entries.map { it.displayWidthDp.value * density }
@@ -537,7 +665,15 @@ private fun computeDropReorderedWidgets(
     val insertIndex = (if (insertAfter) anchorIndex + 1 else anchorIndex)
         .coerceIn(0, mutable.size)
     mutable.add(insertIndex, moved)
-    return if (mutable.map { it.appWidgetId } == widgets.map { it.appWidgetId }) {
+    if (fittedWidths.isNotEmpty()) {
+        for (i in mutable.indices) {
+            val newWidth = fittedWidths[mutable[i].appWidgetId]
+            if (newWidth != null && mutable[i].customWidthDp != newWidth) {
+                mutable[i] = mutable[i].copy(customWidthDp = newWidth)
+            }
+        }
+    }
+    return if (mutable == widgets) {
         null
     } else {
         mutable
@@ -566,6 +702,7 @@ private fun rememberWidgetDropTarget(
     rowBoundsProvider: () -> List<RowBounds>,
     spacingPx: Float,
     density: Float,
+    availableWidthDp: Float,
     containerCoordinates: () -> LayoutCoordinates?,
     hostController: AppWidgetHostController,
     onReorderWidgets: (List<PlacedWidget>) -> Unit
@@ -574,6 +711,7 @@ private fun rememberWidgetDropTarget(
     val rowBoundsState = rememberUpdatedState(rowBoundsProvider)
     val spacingState = rememberUpdatedState(spacingPx)
     val densityState = rememberUpdatedState(density)
+    val availableWidthState = rememberUpdatedState(availableWidthDp)
     val containerCoordinatesState = rememberUpdatedState(containerCoordinates)
     val onReorderState = rememberUpdatedState(onReorderWidgets)
     return remember(interactionState, hostController) {
@@ -622,7 +760,8 @@ private fun rememberWidgetDropTarget(
                     pointerX = pointer.x,
                     pointerY = pointer.y,
                     spacingPx = spacingState.value,
-                    density = densityState.value
+                    density = densityState.value,
+                    availableWidthDp = availableWidthState.value
                 ) ?: interactionState.widgets.toList()
                 interactionState.clearDragState()
                 interactionState.widgets = updated
@@ -915,6 +1054,7 @@ fun WidgetsPage(
                 rowBoundsProvider = { rowBoundsByKey.values.toList() },
                 spacingPx = spacingPx,
                 density = density.density,
+                availableWidthDp = availableWidth.value,
                 containerCoordinates = { containerCoords },
                 hostController = hostController,
                 onReorderWidgets = onReorderWidgets
@@ -1018,6 +1158,7 @@ fun WidgetsPage(
                 rowBoundsProvider = { rowBoundsByKey.values.toList() },
                 spacingPx = spacingPx,
                 density = density.density,
+                availableWidthDp = availableWidth.value,
                 containerCoordinates = { containerCoords },
                 hostController = hostController,
                 onReorderWidgets = onReorderWidgets

@@ -787,6 +787,143 @@ class WidgetsLayoutAndCapsuleTest {
 
     @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `dropping a widget beside another narrow widget fits it into free horizontal space`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 120.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 120.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        var widgets by mutableStateOf(
+            listOf(
+                PlacedWidget(101, "com.example.w1", "WidgetOne", "Narrow", customWidthDp = 160, customHeightDp = 120),
+                PlacedWidget(102, "com.example.w2", "WidgetTwo", "Wide")
+            )
+        )
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onReorderWidgets = { updated -> widgets = updated },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val narrowBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val wideBounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        assertEquals(160f, narrowBounds.right.value - narrowBounds.left.value, 1f)
+        assertTrue("Expected the wide widget to fill the row", wideBounds.right.value - wideBounds.left.value > 350f)
+        assertTrue(wideBounds.top.value > narrowBounds.bottom.value)
+
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        val dropX = (narrowBounds.left.value + (narrowBounds.right.value - narrowBounds.left.value) * 0.8f) * density
+        val dropY = ((narrowBounds.top.value + narrowBounds.bottom.value) / 2f) * density
+        dispatchNativeWidgetDrag(
+            rootView = rootView!!,
+            payload = WidgetDragPayload(102),
+            startX = (wideBounds.left.value + wideBounds.right.value) / 2f * density,
+            startY = (wideBounds.top.value + wideBounds.bottom.value) / 2f * density,
+            dropX = dropX,
+            dropY = dropY
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(101, 102), widgets.map { it.appWidgetId })
+        assertEquals(200, widgets.first { it.appWidgetId == 102 }.customWidthDp)
+        val firstBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val secondBounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        assertEquals(firstBounds.top.value, secondBounds.top.value, 1f)
+        assertEquals(160f, firstBounds.right.value - firstBounds.left.value, 1f)
+        assertEquals(200f, secondBounds.right.value - secondBounds.left.value, 1f)
+        assertEquals(16f, secondBounds.left.value - firstBounds.right.value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `dropping a full width widget beside another shrinks both to fit side by side`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        var widgets by mutableStateOf(
+            listOf(
+                PlacedWidget(101, "com.example.w1", "WidgetOne", "First"),
+                PlacedWidget(102, "com.example.w2", "WidgetTwo", "Second")
+            )
+        )
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onReorderWidgets = { updated -> widgets = updated },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val secondBounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        dispatchNativeWidgetDrag(
+            rootView = rootView!!,
+            payload = WidgetDragPayload(102),
+            startX = (secondBounds.left.value + secondBounds.right.value) / 2f * density,
+            startY = (secondBounds.top.value + secondBounds.bottom.value) / 2f * density,
+            dropX = (firstBounds.left.value + (firstBounds.right.value - firstBounds.left.value) * 0.75f) * density,
+            dropY = ((firstBounds.top.value + firstBounds.bottom.value) / 2f) * density
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(101, 102), widgets.map { it.appWidgetId })
+        val firstAfter = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val secondAfter = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        assertEquals(firstAfter.top.value, secondAfter.top.value, 1f)
+        assertEquals(16f, secondAfter.left.value - firstAfter.right.value, 1f)
+        assertEquals(180f, firstAfter.right.value - firstAfter.left.value, 1f)
+        assertEquals(180f, secondAfter.right.value - secondAfter.left.value, 1f)
+        assertEquals(376f, firstAfter.right.value - firstAfter.left.value + 16f +
+            (secondAfter.right.value - secondAfter.left.value), 1.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
     fun `configure action shows only when widget provider has a configure activity`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp),
