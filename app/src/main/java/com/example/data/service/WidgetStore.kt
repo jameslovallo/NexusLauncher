@@ -117,6 +117,81 @@ fun resolveWidgetSquareCellSize(
     return ((availableWidth - spacing * (safeCols - 1)) / safeCols).coerceAtLeast(120.dp)
 }
 
+/** Width of one masonry column after spacing between columns is removed. */
+fun resolveMasonryColumnWidth(
+    availableWidth: Dp,
+    columns: Int,
+    spacing: Dp = WIDGET_GRID_SPACING
+): Dp {
+    val safeCols = columns.coerceAtLeast(1)
+    return ((availableWidth - spacing * (safeCols - 1)) / safeCols).coerceAtLeast(120.dp)
+}
+
+/**
+ * Resolves a widget's natural size inside one masonry column. The tile width fills the
+ * column when the provider permits it; height stays natural unless the user resized it.
+ */
+fun resolveMasonryWidgetSize(
+    capabilities: WidgetCapabilities?,
+    columnWidthDp: Dp,
+    customHeightDp: Int? = null
+): WidgetSizingSpec {
+    if (capabilities == null) {
+        val height = if (customHeightDp != null && customHeightDp > 0) {
+            customHeightDp.dp.coerceIn(minOf(72.dp, columnWidthDp), 640.dp)
+        } else {
+            160.dp
+        }
+        return WidgetSizingSpec(
+            targetWidthDp = columnWidthDp,
+            targetHeightDp = height,
+            coversFullContainer = true
+        )
+    }
+
+    val naturalW = naturalWidgetWidthDp(capabilities)
+    val naturalH = naturalWidgetHeightDp(capabilities)
+    val maxW = capabilities.maxResizeWidthDp
+    val allowsHorizontalResize =
+        (capabilities.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
+    val canFillWidth =
+        allowsHorizontalResize ||
+            capabilities.minWidthDp >= columnWidthDp ||
+            naturalW >= columnWidthDp
+
+    val targetW = when {
+        maxW > 0.dp && maxW < columnWidthDp -> maxW.coerceAtMost(columnWidthDp)
+        canFillWidth -> columnWidthDp
+        else -> minOf(naturalW, columnWidthDp)
+    }.coerceIn(minOf(72.dp, columnWidthDp), columnWidthDp)
+
+    val defaultHeight = if (
+        capabilities.maxResizeHeightDp > 0.dp &&
+        capabilities.maxResizeHeightDp >= capabilities.minHeightDp
+    ) {
+        minOf(naturalH, capabilities.maxResizeHeightDp).coerceAtLeast(72.dp)
+    } else {
+        naturalH
+    }
+
+    val resolvedHeight = if (
+        customHeightDp != null &&
+        customHeightDp > 0 &&
+        canResizeWidgetVertically(capabilities)
+    ) {
+        val range = resolveWidgetVerticalResizeRange(capabilities)
+        customHeightDp.dp.coerceIn(range.start, range.endInclusive)
+    } else {
+        defaultHeight
+    }
+
+    return WidgetSizingSpec(
+        targetWidthDp = targetW,
+        targetHeightDp = resolvedHeight,
+        coversFullContainer = targetW >= columnWidthDp - 0.5.dp
+    )
+}
+
 private fun naturalWidgetHeightDp(capabilities: WidgetCapabilities): Dp {
     val fromCells = if (capabilities.targetCellHeight > 0) {
         (capabilities.targetCellHeight * 110 - 16).dp

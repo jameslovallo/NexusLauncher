@@ -36,10 +36,10 @@ import com.example.data.service.WIDGET_VERTICAL_RESIZE_SNAP_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetStore
 import com.example.data.service.canResizeWidgetVertically
-import com.example.data.service.resolveGridSquareWidgetSize
+import com.example.data.service.resolveMasonryColumnWidth
+import com.example.data.service.resolveMasonryWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
-import com.example.data.service.resolveWidgetSquareCellSize
 import com.example.data.service.snapWidgetHeightToStepDp
 import com.example.ui.viewmodel.MainLibraryTab
 import org.junit.Assert.assertEquals
@@ -128,7 +128,7 @@ class WidgetsLayoutAndCapsuleTest {
 
     @Test
     @Config(qualifiers = "sw600dp-w1280dp-h800dp-xhdpi")
-    fun `large device grid uses responsive pixel-8 columns with uniform squares and centered fixed widgets`() {
+    fun `large device masonry grid uses responsive columns with variable heights and centered fixed widgets`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(
                 minWidthDp = 180.dp,
@@ -166,52 +166,77 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
 
-        val sq101 = composeRule.onNodeWithTag("widget_grid_square_101").getUnclippedBoundsInRoot()
-        val sq102 = composeRule.onNodeWithTag("widget_grid_square_102").getUnclippedBoundsInRoot()
-        val sq103 = composeRule.onNodeWithTag("widget_grid_square_103").getUnclippedBoundsInRoot()
+        val tile101 = composeRule.onNodeWithTag("widget_grid_square_101").getUnclippedBoundsInRoot()
+        val tile102 = composeRule.onNodeWithTag("widget_grid_square_102").getUnclippedBoundsInRoot()
+        val tile103 = composeRule.onNodeWithTag("widget_grid_square_103").getUnclippedBoundsInRoot()
 
-        assertEquals(sq101.top.value, sq102.top.value, 1f)
-        assertEquals(sq102.top.value, sq103.top.value, 1f)
+        assertEquals(tile101.top.value, tile102.top.value, 1f)
+        assertEquals(tile102.top.value, tile103.top.value, 1f)
 
-        val sq1H = sq101.bottom.value - sq101.top.value
-        val sq2H = sq102.bottom.value - sq102.top.value
-        val sq3H = sq103.bottom.value - sq103.top.value
-        val sq1W = sq101.right.value - sq101.left.value
-        assertEquals(sq1W, sq1H, 1f)
-        assertEquals(sq1H, sq2H, 1f)
-        assertEquals(sq2H, sq3H, 1f)
+        val tile1H = tile101.bottom.value - tile101.top.value
+        val tile2H = tile102.bottom.value - tile102.top.value
+        val tile3H = tile103.bottom.value - tile103.top.value
+        val tile1W = tile101.right.value - tile101.left.value
+        val tile2W = tile102.right.value - tile102.left.value
+        val tile3W = tile103.right.value - tile103.left.value
+        assertTrue("Expected three masonry columns across the large screen", tile1W > 380f)
+        assertEquals(tile1W, tile2W, 1f)
+        assertEquals(tile1W, tile3W, 1f)
+        assertEquals(180f, tile1H, 1f)
+        assertEquals(140f, tile2H, 1f)
+        assertEquals(120f, tile3H, 1f)
+        assertTrue(tile1H > tile2H && tile2H > tile3H)
 
         val content101 = composeRule.onNodeWithTag("widget_content_101", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertEquals(sq101.left.value, content101.left.value, 1f)
-        assertEquals(sq101.top.value, content101.top.value, 1f)
-        assertEquals(sq101.right.value, content101.right.value, 1f)
-        assertEquals(sq101.bottom.value, content101.bottom.value, 1f)
+        assertEquals(tile101.left.value, content101.left.value, 1f)
+        assertEquals(tile101.top.value, content101.top.value, 1f)
+        assertEquals(tile101.right.value, content101.right.value, 1f)
+        assertEquals(tile101.bottom.value, content101.bottom.value, 1f)
 
         val content102 = composeRule.onNodeWithTag("widget_content_102", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val squareCenterX102 = (sq102.left.value + sq102.right.value) / 2f
-        val squareCenterY102 = (sq102.top.value + sq102.bottom.value) / 2f
+        val tileCenterX102 = (tile102.left.value + tile102.right.value) / 2f
+        val tileCenterY102 = (tile102.top.value + tile102.bottom.value) / 2f
         val contentCenterX102 = (content102.left.value + content102.right.value) / 2f
         val contentCenterY102 = (content102.top.value + content102.bottom.value) / 2f
-        assertEquals(squareCenterX102, contentCenterX102, 1f)
-        assertEquals(squareCenterY102, contentCenterY102, 1f)
-        assertTrue(content102.right.value - content102.left.value < sq102.right.value - sq102.left.value - 10f)
-        assertTrue(content102.bottom.value - content102.top.value < sq2H - 10f)
+        assertEquals(tileCenterX102, contentCenterX102, 1f)
+        assertEquals(tileCenterY102, contentCenterY102, 1f)
+        assertEquals(220f, content102.right.value - content102.left.value, 1f)
+        assertEquals(140f, content102.bottom.value - content102.top.value, 1f)
     }
 
     @Test
-    fun `responsive grid column calculation uses Pixel 8 base width`() {
+    fun `responsive masonry column calculation uses Pixel 8 base width`() {
         assertEquals(1, resolveResponsiveWidgetGridColumns(380.dp))
         assertEquals(2, resolveResponsiveWidgetGridColumns(800.dp))
         assertEquals(3, resolveResponsiveWidgetGridColumns(1248.dp))
 
-        val cell2Col = resolveWidgetSquareCellSize(800.dp, 2)
-        val fixedSpec = resolveGridSquareWidgetSize(
-            WidgetCapabilities(minWidthDp = 200.dp, minHeightDp = 150.dp, resizeMode = AppWidgetProviderInfo.RESIZE_NONE),
-            cell2Col
+        val column2 = resolveMasonryColumnWidth(800.dp, 2)
+        assertEquals((800f - 16f) / 2f, column2.value, 0.5f)
+
+        val fixedSpec = resolveMasonryWidgetSize(
+            WidgetCapabilities(
+                minWidthDp = 200.dp,
+                minHeightDp = 150.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_NONE
+            ),
+            column2
         )
         assertFalse(fixedSpec.coversFullContainer)
         assertEquals(200f, fixedSpec.targetWidthDp.value, 0.5f)
         assertEquals(150f, fixedSpec.targetHeightDp.value, 0.5f)
+
+        val resizableSpec = resolveMasonryWidgetSize(
+            WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 180.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            column2,
+            customHeightDp = 320
+        )
+        assertTrue(resizableSpec.coversFullContainer)
+        assertEquals(column2.value, resizableSpec.targetWidthDp.value, 0.5f)
+        assertEquals(320f, resizableSpec.targetHeightDp.value, 0.5f)
     }
 
     @Test

@@ -44,22 +44,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as staggeredItemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,11 +65,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +87,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -126,14 +125,14 @@ import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetSizingSpec
 import com.example.data.service.canResizeWidgetVertically
 import com.example.data.service.isLargeWidgetGridDevice
-import com.example.data.service.resolveGridSquareWidgetSize
+import com.example.data.service.resolveMasonryColumnWidth
+import com.example.data.service.resolveMasonryWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
-import com.example.data.service.resolveWidgetSquareCellSize
 import com.example.data.service.resolveWidgetVerticalResizeRange
 import com.example.data.service.snapWidgetHeightToStepDp
-import kotlin.math.roundToInt
 import com.example.ui.theme.NexusShape
+import kotlin.math.roundToInt
 
 private val DEFAULT_WIDGET_CARD_CORNER_RADIUS = 28.dp
 internal const val WIDGET_HOLD_DELAY_MS = 2000L
@@ -168,6 +167,68 @@ fun resolveWidgetCornerRadius(context: android.content.Context, density: Float):
     return DEFAULT_WIDGET_CARD_CORNER_RADIUS
 }
 
+/**
+ * UI state for one drag or resize gesture. Kept in one holder so the list, masonry grid,
+ * remove target and gesture modifier all read and update the same values.
+ */
+@Stable
+private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
+    var widgets by mutableStateOf(initialWidgets)
+    var draggingWidgetId by mutableStateOf<Int?>(null)
+    var dragOffsetX by mutableFloatStateOf(0f)
+    var dragOffsetY by mutableFloatStateOf(0f)
+    var dragPointerInContainer by mutableStateOf<Offset?>(null)
+    var removeZoneRectInContainer by mutableStateOf<Rect?>(null)
+    var isOverRemoveZone by mutableStateOf(false)
+    var activeResizeWidgetId by mutableStateOf<Int?>(null)
+    var resizeRawHeightDp by mutableFloatStateOf(0f)
+    var resizeSnappedHeightDp by mutableStateOf<Int?>(null)
+
+    val isGestureActive: Boolean
+        get() = draggingWidgetId != null || activeResizeWidgetId != null
+
+    fun clearDragState() {
+        draggingWidgetId = null
+        dragOffsetX = 0f
+        dragOffsetY = 0f
+        dragPointerInContainer = null
+        isOverRemoveZone = false
+    }
+
+    fun clearResizeState() {
+        activeResizeWidgetId = null
+        resizeSnappedHeightDp = null
+    }
+
+    fun updateRemoveZoneHover(pointerInContainer: Offset?, expandPx: Float) {
+        val zone = removeZoneRectInContainer
+        isOverRemoveZone = if (zone != null && pointerInContainer != null) {
+            pointerInContainer.x in (zone.left - expandPx)..(zone.right + expandPx) &&
+                pointerInContainer.y in (zone.top - expandPx)..(zone.bottom + expandPx)
+        } else {
+            false
+        }
+    }
+
+    fun startResize(widgetId: Int, initialHeightDp: Dp, range: ClosedRange<Dp>) {
+        activeResizeWidgetId = widgetId
+        resizeRawHeightDp = initialHeightDp.value
+        resizeSnappedHeightDp = snapWidgetHeightToStepDp(initialHeightDp.value, range)
+    }
+
+    fun applyResizeDelta(deltaDp: Float, range: ClosedRange<Dp>) {
+        resizeRawHeightDp = (resizeRawHeightDp + deltaDp)
+            .coerceIn(range.start.value, range.endInclusive.value)
+        resizeSnappedHeightDp = snapWidgetHeightToStepDp(resizeRawHeightDp, range)
+    }
+
+    fun finishResize(range: ClosedRange<Dp>): Int {
+        val finalDp = resizeSnappedHeightDp ?: snapWidgetHeightToStepDp(resizeRawHeightDp, range)
+        clearResizeState()
+        return finalDp
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun WidgetsPage(
@@ -182,7 +243,7 @@ fun WidgetsPage(
     onWidgetGestureActiveChange: (Boolean) -> Unit = {},
     onNavigateUpToNav: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
-    gridState: LazyGridState = rememberLazyGridState(),
+    staggeredGridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     // Height of the floating top bar. Added to the scroll content padding so the resting
     // layout stays below the bar while rows can still scroll behind it.
     topContentInset: Dp = 0.dp,
@@ -201,6 +262,9 @@ fun WidgetsPage(
     val widgetCornerRadius = remember(context, density.density) {
         resolveWidgetCornerRadius(context, density.density)
     }
+    val widgetShape: Shape = remember(widgetCornerRadius) {
+        RoundedCornerShape(widgetCornerRadius)
+    }
     val hostController = remember(context) { AppWidgetHostController.get(context) }
     val resolvedCapabilitiesProvider: (PlacedWidget) -> WidgetCapabilities? =
         capabilitiesProvider ?: remember(hostController, density.density) {
@@ -210,60 +274,26 @@ fun WidgetsPage(
                 }
             }
         }
-    var localWidgets by remember { mutableStateOf(widgets) }
-    var draggingWidgetId by remember { mutableStateOf<Int?>(null) }
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var dragPointerInContainer by remember { mutableStateOf<Offset?>(null) }
-    var removeZoneRectInContainer by remember { mutableStateOf<Rect?>(null) }
-    var isOverRemoveZone by remember { mutableStateOf(false) }
 
-    var activeResizeWidgetId by remember { mutableStateOf<Int?>(null) }
-    var resizeRawHeightDp by remember { mutableFloatStateOf(0f) }
-    var resizeSnappedHeightDp by remember { mutableStateOf<Int?>(null) }
-
-    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-
-    LaunchedEffect(widgets, draggingWidgetId) {
-        if (draggingWidgetId == null) {
-            localWidgets = widgets
+    val interactionState = remember { WidgetsInteractionState(widgets) }
+    LaunchedEffect(widgets, interactionState.draggingWidgetId) {
+        if (interactionState.draggingWidgetId == null) {
+            interactionState.widgets = widgets
         }
     }
 
-    val isGestureActive = draggingWidgetId != null || activeResizeWidgetId != null
+    val isGestureActive = interactionState.isGestureActive
     LaunchedEffect(isGestureActive) {
         onWidgetGestureActiveChange(isGestureActive)
     }
 
-    fun clearDragState() {
-        draggingWidgetId = null
-        dragOffsetX = 0f
-        dragOffsetY = 0f
-        dragPointerInContainer = null
-        isOverRemoveZone = false
-    }
-
-    fun clearResizeState() {
-        activeResizeWidgetId = null
-        resizeSnappedHeightDp = null
-    }
-
-    fun updateRemoveZoneHover(pointerInContainer: Offset?) {
-        val zone = removeZoneRectInContainer
-        val expandPx = with(density) { 12.dp.toPx() }
-        isOverRemoveZone = if (zone != null && pointerInContainer != null) {
-            pointerInContainer.x in (zone.left - expandPx)..(zone.right + expandPx) &&
-                pointerInContainer.y in (zone.top - expandPx)..(zone.bottom + expandPx)
-        } else {
-            false
-        }
-    }
-
     val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val removeZoneExpandPx = with(density) { 12.dp.toPx() }
+    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     BackHandler(enabled = isGestureActive) {
-        clearDragState()
-        clearResizeState()
+        interactionState.clearDragState()
+        interactionState.clearResizeState()
     }
 
     BoxWithConstraints(
@@ -282,7 +312,7 @@ fun WidgetsPage(
             }
             .testTag("widgets_page")
     ) {
-        if (localWidgets.isEmpty()) {
+        if (interactionState.widgets.isEmpty()) {
             EmptyWidgetsState(
                 focusEnabled = focusEnabled,
                 firstItemFocusRequester = firstItemFocusRequester,
@@ -301,8 +331,11 @@ fun WidgetsPage(
         val topContentInsetPx = with(density) { topContentInset.toPx() }
         val autoScrollMarginPx = with(density) { 72.dp.toPx() }
 
-        val autoScrollDeltaPerFrame = if (draggingWidgetId != null && !isOverRemoveZone) {
-            val pointerY = dragPointerInContainer?.y
+        val autoScrollDeltaPerFrame = if (
+            interactionState.draggingWidgetId != null &&
+            !interactionState.isOverRemoveZone
+        ) {
+            val pointerY = interactionState.dragPointerInContainer?.y
             if (pointerY != null) {
                 val topEdge = topContentInsetPx + autoScrollMarginPx
                 val bottomEdge = containerHeightPx - autoScrollMarginPx
@@ -318,20 +351,21 @@ fun WidgetsPage(
             0f
         }
 
-        LaunchedEffect(draggingWidgetId, isLargeDevice, autoScrollDeltaPerFrame) {
-            if (draggingWidgetId == null || autoScrollDeltaPerFrame == 0f) return@LaunchedEffect
-            while (draggingWidgetId != null && autoScrollDeltaPerFrame != 0f) {
+        LaunchedEffect(interactionState.draggingWidgetId, isLargeDevice, autoScrollDeltaPerFrame) {
+            if (interactionState.draggingWidgetId == null || autoScrollDeltaPerFrame == 0f) {
+                return@LaunchedEffect
+            }
+            while (interactionState.draggingWidgetId != null && autoScrollDeltaPerFrame != 0f) {
                 withFrameMillis { }
                 if (!isLargeDevice) {
                     listState.scrollBy(autoScrollDeltaPerFrame)
                 } else {
-                    gridState.scrollBy(autoScrollDeltaPerFrame)
+                    staggeredGridState.scrollBy(autoScrollDeltaPerFrame)
                 }
             }
         }
 
         if (!isLargeDevice) {
-            val shape = RoundedCornerShape(widgetCornerRadius)
             LazyColumn(
                 state = listState,
                 userScrollEnabled = !isGestureActive,
@@ -347,7 +381,7 @@ fun WidgetsPage(
                     .testTag("widgets_phone_list")
             ) {
                 itemsIndexed(
-                    items = localWidgets,
+                    items = interactionState.widgets,
                     key = { _, widget -> widget.appWidgetId }
                 ) { index, widget ->
                     val caps = resolvedCapabilitiesProvider(widget)
@@ -356,206 +390,114 @@ fun WidgetsPage(
                         availableWidthDp = availableWidth,
                         customHeightDp = widget.customHeightDp
                     )
-                    val interaction = remember { MutableInteractionSource() }
-                    val rawFocused by interaction.collectIsFocusedAsState()
-                    val isFocused = showFocusEffects && rawFocused
-                    val canResize = canResizeWidgetVertically(caps)
-                    val isResizing = activeResizeWidgetId == widget.appWidgetId && canResize
-                    val isDragging = draggingWidgetId == widget.appWidgetId
                     val resizeRange = remember(caps) { resolveWidgetVerticalResizeRange(caps) }
-                    val displayHeightDp = if (isResizing && resizeSnappedHeightDp != null) {
-                        resizeSnappedHeightDp!!.dp.coerceIn(resizeRange.start, resizeRange.endInclusive)
+                    val canResize = canResizeWidgetVertically(caps)
+                    val isResizing = interactionState.activeResizeWidgetId == widget.appWidgetId && canResize
+                    val isDragging = interactionState.draggingWidgetId == widget.appWidgetId
+                    val displayHeightDp = if (isResizing) {
+                        interactionState.resizeSnappedHeightDp
+                            ?.dp
+                            ?.coerceIn(resizeRange.start, resizeRange.endInclusive)
+                            ?: sizing.targetHeightDp
                     } else {
                         sizing.targetHeightDp
                     }
-                    val displaySizing = sizing.copy(targetHeightDp = displayHeightDp)
 
-                    var itemCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    var hostViewRef by remember { mutableStateOf<NexusAppWidgetHostView?>(null) }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (!isDragging) Modifier.animateItem() else Modifier)
-                            .zIndex(if (isDragging || isResizing) 10f else 0f)
-                            .onGloballyPositioned { itemCoords = it }
-                            .graphicsLayer {
-                                if (isDragging) {
-                                    translationY = dragOffsetY
-                                    scaleX = 1.02f
-                                    scaleY = 1.02f
-                                    alpha = if (isOverRemoveZone) 0.55f else 1f
-                                }
-                            }
-                            .widgetHoldGesture(
+                    WidgetTile(
+                        widget = widget,
+                        index = index,
+                        sizing = sizing,
+                        displayHeightDp = displayHeightDp,
+                        shape = widgetShape,
+                        canResize = canResize,
+                        showFocusEffects = showFocusEffects,
+                        focusEnabled = focusEnabled,
+                        firstItemFocusRequester = firstItemFocusRequester,
+                        canNavigateUp = index == 0,
+                        isGestureActive = isGestureActive,
+                        isDragging = isDragging,
+                        isResizing = isResizing,
+                        isOverRemoveZone = interactionState.isOverRemoveZone && isDragging,
+                        dragOffsetX = 0f,
+                        dragOffsetY = interactionState.dragOffsetY,
+                        containerCoordinates = { containerCoords },
+                        hostController = hostController,
+                        widgetContentSlot = widgetContentSlot,
+                        onNavigateUpToNav = onNavigateUpToNav,
+                        onResizeStart = {
+                            interactionState.startResize(
                                 widgetId = widget.appWidgetId,
-                                canResizeVertically = canResize,
-                                containerCoordinates = { containerCoords },
-                                itemCoordinates = { itemCoords },
-                                onCancelHostTouch = { hostViewRef?.cancelTouchTrackingForHostGesture() },
-                                onResizeStart = {
-                                    activeResizeWidgetId = widget.appWidgetId
-                                    resizeRawHeightDp = sizing.targetHeightDp.value
-                                    resizeSnappedHeightDp = snapWidgetHeightToStepDp(
-                                        rawHeightDp = sizing.targetHeightDp.value,
-                                        range = resizeRange
-                                    )
-                                },
-                                onResizeDeltaDp = { deltaDp ->
-                                    resizeRawHeightDp = (resizeRawHeightDp + deltaDp)
-                                        .coerceIn(resizeRange.start.value, resizeRange.endInclusive.value)
-                                    resizeSnappedHeightDp = snapWidgetHeightToStepDp(
-                                        rawHeightDp = resizeRawHeightDp,
-                                        range = resizeRange
-                                    )
-                                },
-                                onResizeEnd = {
-                                    val finalDp = resizeSnappedHeightDp ?: snapWidgetHeightToStepDp(
-                                        rawHeightDp = resizeRawHeightDp,
-                                        range = resizeRange
-                                    )
-                                    clearResizeState()
-                                    onResizeWidget(widget.appWidgetId, finalDp)
-                                },
-                                onReorderStart = {
-                                    draggingWidgetId = widget.appWidgetId
-                                    dragOffsetX = 0f
-                                    dragOffsetY = 0f
-                                    isOverRemoveZone = false
-                                },
-                                onReorderDrag = { deltaInContainer, pointerInContainer ->
-                                    dragOffsetY += deltaInContainer.y
-                                    dragPointerInContainer = pointerInContainer
-                                    updateRemoveZoneHover(pointerInContainer)
-
-                                    val currentInfo = listState.layoutInfo.visibleItemsInfo
-                                        .firstOrNull { it.key == widget.appWidgetId }
-                                        ?: return@widgetHoldGesture
-                                    val draggedCenterY = currentInfo.offset + currentInfo.size / 2f + dragOffsetY
-                                    val targetInfo = listState.layoutInfo.visibleItemsInfo
-                                        .firstOrNull { info ->
-                                            info.index in localWidgets.indices &&
-                                                info.key != widget.appWidgetId &&
-                                                draggedCenterY >= info.offset &&
-                                                draggedCenterY <= info.offset + info.size
-                                        }
-                                        ?: return@widgetHoldGesture
-                                    val from = localWidgets.indexOfFirst { it.appWidgetId == widget.appWidgetId }
-                                    val to = targetInfo.index
-                                    if (from in localWidgets.indices && to in localWidgets.indices && from != to) {
-                                        val mutable = localWidgets.toMutableList()
-                                        val moved = mutable.removeAt(from)
-                                        mutable.add(to, moved)
-                                        localWidgets = mutable
-                                        val newOffset = if (from < to) {
-                                            targetInfo.offset + targetInfo.size - currentInfo.size
-                                        } else {
-                                            targetInfo.offset
-                                        }
-                                        dragOffsetY += (currentInfo.offset - newOffset).toFloat()
-                                    }
-                                },
-                                onReorderEnd = {
-                                    val removeSelected = isOverRemoveZone
-                                    val updatedList = localWidgets.toList()
-                                    clearDragState()
-                                    if (removeSelected) {
-                                        onRemoveWidget(widget)
-                                    } else {
-                                        onReorderWidgets(updatedList)
-                                    }
-                                },
-                                onGestureCancel = {
-                                    clearResizeState()
-                                    clearDragState()
-                                }
+                                initialHeightDp = sizing.targetHeightDp,
+                                range = resizeRange
                             )
-                    ) {
-                        Surface(
-                            shape = shape,
-                            tonalElevation = 0.dp,
-                            color = lerp(
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                0.6f
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(displayHeightDp)
-                                .then(
-                                    if (index == 0 && firstItemFocusRequester != null) {
-                                        Modifier.focusRequester(firstItemFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .focusable(enabled = focusEnabled, interactionSource = interaction)
-                                .then(
-                                    when {
-                                        isDragging && isOverRemoveZone ->
-                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.error, shape)
-                                        isDragging || isResizing ->
-                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
-                                        isFocused ->
-                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
-                                        else -> Modifier
-                                    }
-                                )
-                                .onPreviewKeyEvent { keyEvent ->
-                                    if (index == 0 &&
-                                        !isGestureActive &&
-                                        onNavigateUpToNav != null &&
-                                        keyEvent.type == KeyEventType.KeyDown &&
-                                        keyEvent.key == Key.DirectionUp
-                                    ) {
-                                        onNavigateUpToNav()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                                .clip(shape)
-                                .testTag("widget_phone_item_${widget.appWidgetId}")
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val contentMod = if (sizing.coversFullContainer) {
-                                    Modifier.fillMaxSize()
-                                } else {
-                                    Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
-                                }
-                                Box(
-                                    modifier = contentMod
-                                        .clip(shape)
-                                        .testTag("widget_content_${widget.appWidgetId}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (widgetContentSlot != null) {
-                                        widgetContentSlot(widget, displaySizing)
-                                    } else {
-                                        DefaultHostedWidgetContent(
-                                            widget = widget,
-                                            sizing = displaySizing,
-                                            hostController = hostController,
-                                            onHostViewReady = { hostViewRef = it }
-                                        )
-                                    }
-                                }
+                        },
+                        onResizeDeltaDp = { deltaDp ->
+                            interactionState.applyResizeDelta(deltaDp, resizeRange)
+                        },
+                        onResizeEnd = {
+                            val finalDp = interactionState.finishResize(resizeRange)
+                            onResizeWidget(widget.appWidgetId, finalDp)
+                        },
+                        onReorderStart = {
+                            interactionState.draggingWidgetId = widget.appWidgetId
+                            interactionState.dragOffsetX = 0f
+                            interactionState.dragOffsetY = 0f
+                            interactionState.isOverRemoveZone = false
+                        },
+                        onReorderDrag = reorder@{ deltaInContainer, pointerInContainer ->
+                            interactionState.dragOffsetY += deltaInContainer.y
+                            interactionState.dragPointerInContainer = pointerInContainer
+                            interactionState.updateRemoveZoneHover(pointerInContainer, removeZoneExpandPx)
+
+                            val visible = listState.layoutInfo.visibleItemsInfo
+                            val currentInfo = visible
+                                .firstOrNull { it.key == widget.appWidgetId }
+                                ?: return@reorder
+                            val draggedCenterY =
+                                currentInfo.offset + currentInfo.size / 2f + interactionState.dragOffsetY
+                            val targetInfo = visible.firstOrNull { info ->
+                                info.index in interactionState.widgets.indices &&
+                                    info.key != widget.appWidgetId &&
+                                    draggedCenterY >= info.offset &&
+                                    draggedCenterY <= info.offset + info.size
+                            } ?: return@reorder
+
+                            val from = interactionState.widgets.indexOfFirst {
+                                it.appWidgetId == widget.appWidgetId
                             }
-                        }
-
-                        if (isResizing) {
-                            WidgetResizeSnapBadge(
-                                heightDp = displayHeightDp.value.roundToInt(),
-                                appWidgetId = widget.appWidgetId,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(12.dp)
-                            )
-                        }
-                    }
+                            val to = targetInfo.index
+                            if (from in interactionState.widgets.indices &&
+                                to in interactionState.widgets.indices &&
+                                from != to
+                            ) {
+                                val mutable = interactionState.widgets.toMutableList()
+                                val moved = mutable.removeAt(from)
+                                mutable.add(to, moved)
+                                interactionState.widgets = mutable
+                                val newOffset = if (from < to) {
+                                    targetInfo.offset + targetInfo.size - currentInfo.size
+                                } else {
+                                    targetInfo.offset
+                                }
+                                interactionState.dragOffsetY += (currentInfo.offset - newOffset).toFloat()
+                            }
+                        },
+                        onReorderEnd = {
+                            val removeSelected = interactionState.isOverRemoveZone
+                            val updatedList = interactionState.widgets.toList()
+                            interactionState.clearDragState()
+                            if (removeSelected) {
+                                onRemoveWidget(widget)
+                            } else {
+                                onReorderWidgets(updatedList)
+                            }
+                        },
+                        onGestureCancel = {
+                            interactionState.clearResizeState()
+                            interactionState.clearDragState()
+                        },
+                        itemTag = "widget_phone_item_${widget.appWidgetId}"
+                    )
                 }
 
                 item(key = "widgets_add_footer") {
@@ -574,12 +516,11 @@ fun WidgetsPage(
             }
         } else {
             val columns = resolveResponsiveWidgetGridColumns(availableWidth)
-            val cellSize = resolveWidgetSquareCellSize(availableWidth, columns)
-            val squareShape = RoundedCornerShape(widgetCornerRadius)
+            val columnWidth = resolveMasonryColumnWidth(availableWidth, columns)
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                state = gridState,
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(columns),
+                state = staggeredGridState,
                 userScrollEnabled = !isGestureActive,
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
@@ -587,237 +528,138 @@ fun WidgetsPage(
                     top = 12.dp + topContentInset,
                     bottom = 36.dp + navigationBarInset
                 ),
-                verticalArrangement = Arrangement.spacedBy(WIDGET_GRID_SPACING),
+                verticalItemSpacing = WIDGET_GRID_SPACING,
                 horizontalArrangement = Arrangement.spacedBy(WIDGET_GRID_SPACING),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("widgets_large_grid")
             ) {
-                itemsIndexed(
-                    items = localWidgets,
+                staggeredItemsIndexed(
+                    items = interactionState.widgets,
                     key = { _, widget -> widget.appWidgetId }
                 ) { index, widget ->
                     val caps = resolvedCapabilitiesProvider(widget)
-                    val sizing = resolveGridSquareWidgetSize(
+                    val sizing = resolveMasonryWidgetSize(
                         capabilities = caps,
-                        cellSizeDp = cellSize,
+                        columnWidthDp = columnWidth,
                         customHeightDp = widget.customHeightDp
                     )
-                    val interaction = remember { MutableInteractionSource() }
-                    val rawFocused by interaction.collectIsFocusedAsState()
-                    val isFocused = showFocusEffects && rawFocused
-                    val isTopRow = index < columns
+                    val resizeRange = remember(caps) { resolveWidgetVerticalResizeRange(caps) }
                     val canResize = canResizeWidgetVertically(caps)
-                    val isResizing = activeResizeWidgetId == widget.appWidgetId && canResize
-                    val isDragging = draggingWidgetId == widget.appWidgetId
-                    val resizeRange = remember(caps, cellSize) {
-                        val rawRange = resolveWidgetVerticalResizeRange(caps, maxCapDp = cellSize)
-                        minOf(rawRange.start, cellSize)..minOf(rawRange.endInclusive, cellSize)
-                    }
-                    val displayHeightDp = if (isResizing && resizeSnappedHeightDp != null) {
-                        resizeSnappedHeightDp!!.dp.coerceIn(resizeRange.start, resizeRange.endInclusive)
+                    val isResizing = interactionState.activeResizeWidgetId == widget.appWidgetId && canResize
+                    val isDragging = interactionState.draggingWidgetId == widget.appWidgetId
+                    val displayHeightDp = if (isResizing) {
+                        interactionState.resizeSnappedHeightDp
+                            ?.dp
+                            ?.coerceIn(resizeRange.start, resizeRange.endInclusive)
+                            ?: sizing.targetHeightDp
                     } else {
                         sizing.targetHeightDp
                     }
-                    val displayCoversFull = sizing.targetWidthDp >= cellSize - 0.5.dp &&
-                        displayHeightDp >= cellSize - 0.5.dp
-                    val displaySizing = sizing.copy(
-                        targetHeightDp = displayHeightDp,
-                        coversFullContainer = displayCoversFull
-                    )
 
-                    var itemCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    var hostViewRef by remember { mutableStateOf<NexusAppWidgetHostView?>(null) }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (!isDragging) Modifier.animateItem() else Modifier)
-                            .zIndex(if (isDragging || isResizing) 10f else 0f)
-                            .onGloballyPositioned { itemCoords = it }
-                            .graphicsLayer {
-                                if (isDragging) {
-                                    translationX = dragOffsetX
-                                    translationY = dragOffsetY
-                                    scaleX = 1.02f
-                                    scaleY = 1.02f
-                                    alpha = if (isOverRemoveZone) 0.55f else 1f
-                                }
-                            }
-                            .widgetHoldGesture(
+                    WidgetTile(
+                        widget = widget,
+                        index = index,
+                        sizing = sizing,
+                        displayHeightDp = displayHeightDp,
+                        shape = widgetShape,
+                        canResize = canResize,
+                        showFocusEffects = showFocusEffects,
+                        focusEnabled = focusEnabled,
+                        firstItemFocusRequester = firstItemFocusRequester,
+                        canNavigateUp = index < columns,
+                        isGestureActive = isGestureActive,
+                        isDragging = isDragging,
+                        isResizing = isResizing,
+                        isOverRemoveZone = interactionState.isOverRemoveZone && isDragging,
+                        dragOffsetX = interactionState.dragOffsetX,
+                        dragOffsetY = interactionState.dragOffsetY,
+                        containerCoordinates = { containerCoords },
+                        hostController = hostController,
+                        widgetContentSlot = widgetContentSlot,
+                        onNavigateUpToNav = onNavigateUpToNav,
+                        onResizeStart = {
+                            interactionState.startResize(
                                 widgetId = widget.appWidgetId,
-                                canResizeVertically = canResize,
-                                containerCoordinates = { containerCoords },
-                                itemCoordinates = { itemCoords },
-                                onCancelHostTouch = { hostViewRef?.cancelTouchTrackingForHostGesture() },
-                                onResizeStart = {
-                                    activeResizeWidgetId = widget.appWidgetId
-                                    resizeRawHeightDp = sizing.targetHeightDp.value
-                                    resizeSnappedHeightDp = snapWidgetHeightToStepDp(
-                                        rawHeightDp = sizing.targetHeightDp.value,
-                                        range = resizeRange
-                                    )
-                                },
-                                onResizeDeltaDp = { deltaDp ->
-                                    resizeRawHeightDp = (resizeRawHeightDp + deltaDp)
-                                        .coerceIn(resizeRange.start.value, resizeRange.endInclusive.value)
-                                    resizeSnappedHeightDp = snapWidgetHeightToStepDp(
-                                        rawHeightDp = resizeRawHeightDp,
-                                        range = resizeRange
-                                    )
-                                },
-                                onResizeEnd = {
-                                    val finalDp = resizeSnappedHeightDp ?: snapWidgetHeightToStepDp(
-                                        rawHeightDp = resizeRawHeightDp,
-                                        range = resizeRange
-                                    )
-                                    clearResizeState()
-                                    onResizeWidget(widget.appWidgetId, finalDp)
-                                },
-                                onReorderStart = {
-                                    draggingWidgetId = widget.appWidgetId
-                                    dragOffsetX = 0f
-                                    dragOffsetY = 0f
-                                    isOverRemoveZone = false
-                                },
-                                onReorderDrag = { deltaInContainer, pointerInContainer ->
-                                    dragOffsetX += deltaInContainer.x
-                                    dragOffsetY += deltaInContainer.y
-                                    dragPointerInContainer = pointerInContainer
-                                    updateRemoveZoneHover(pointerInContainer)
-
-                                    val currentInfo = gridState.layoutInfo.visibleItemsInfo
-                                        .firstOrNull { it.key == widget.appWidgetId }
-                                        ?: return@widgetHoldGesture
-                                    val draggedCenterX = currentInfo.offset.x + currentInfo.size.width / 2f + dragOffsetX
-                                    val draggedCenterY = currentInfo.offset.y + currentInfo.size.height / 2f + dragOffsetY
-                                    val targetInfo = gridState.layoutInfo.visibleItemsInfo
-                                        .firstOrNull { info ->
-                                            info.index in localWidgets.indices &&
-                                                info.key != widget.appWidgetId &&
-                                                draggedCenterX >= info.offset.x &&
-                                                draggedCenterX <= info.offset.x + info.size.width &&
-                                                draggedCenterY >= info.offset.y &&
-                                                draggedCenterY <= info.offset.y + info.size.height
-                                        }
-                                        ?: return@widgetHoldGesture
-                                    val from = localWidgets.indexOfFirst { it.appWidgetId == widget.appWidgetId }
-                                    val to = targetInfo.index
-                                    if (from in localWidgets.indices && to in localWidgets.indices && from != to) {
-                                        val mutable = localWidgets.toMutableList()
-                                        val moved = mutable.removeAt(from)
-                                        mutable.add(to, moved)
-                                        localWidgets = mutable
-                                        dragOffsetX += (currentInfo.offset.x - targetInfo.offset.x).toFloat()
-                                        dragOffsetY += (currentInfo.offset.y - targetInfo.offset.y).toFloat()
-                                    }
-                                },
-                                onReorderEnd = {
-                                    val removeSelected = isOverRemoveZone
-                                    val updatedList = localWidgets.toList()
-                                    clearDragState()
-                                    if (removeSelected) {
-                                        onRemoveWidget(widget)
-                                    } else {
-                                        onReorderWidgets(updatedList)
-                                    }
-                                },
-                                onGestureCancel = {
-                                    clearResizeState()
-                                    clearDragState()
-                                }
+                                initialHeightDp = sizing.targetHeightDp,
+                                range = resizeRange
                             )
-                    ) {
-                        Surface(
-                            shape = squareShape,
-                            tonalElevation = 0.dp,
-                            color = lerp(
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                0.6f
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(cellSize)
-                                .then(
-                                    if (index == 0 && firstItemFocusRequester != null) {
-                                        Modifier.focusRequester(firstItemFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .focusable(enabled = focusEnabled, interactionSource = interaction)
-                                .then(
-                                    when {
-                                        isDragging && isOverRemoveZone ->
-                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.error, squareShape)
-                                        isDragging || isResizing ->
-                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, squareShape)
-                                        isFocused ->
-                                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, squareShape)
-                                        else -> Modifier
-                                    }
-                                )
-                                .onPreviewKeyEvent { keyEvent ->
-                                    if (isTopRow &&
-                                        !isGestureActive &&
-                                        onNavigateUpToNav != null &&
-                                        keyEvent.type == KeyEventType.KeyDown &&
-                                        keyEvent.key == Key.DirectionUp
-                                    ) {
-                                        onNavigateUpToNav()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                                .clip(squareShape)
-                                .testTag("widget_grid_square_${widget.appWidgetId}")
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val contentMod = if (displayCoversFull) {
-                                    Modifier.fillMaxSize()
-                                } else {
-                                    Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
-                                }
-                                Box(
-                                    modifier = contentMod
-                                        .clip(squareShape)
-                                        .testTag("widget_content_${widget.appWidgetId}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (widgetContentSlot != null) {
-                                        widgetContentSlot(widget, displaySizing)
-                                    } else {
-                                        DefaultHostedWidgetContent(
-                                            widget = widget,
-                                            sizing = displaySizing,
-                                            hostController = hostController,
-                                            onHostViewReady = { hostViewRef = it }
-                                        )
-                                    }
-                                }
+                        },
+                        onResizeDeltaDp = { deltaDp ->
+                            interactionState.applyResizeDelta(deltaDp, resizeRange)
+                        },
+                        onResizeEnd = {
+                            val finalDp = interactionState.finishResize(resizeRange)
+                            onResizeWidget(widget.appWidgetId, finalDp)
+                        },
+                        onReorderStart = {
+                            interactionState.draggingWidgetId = widget.appWidgetId
+                            interactionState.dragOffsetX = 0f
+                            interactionState.dragOffsetY = 0f
+                            interactionState.isOverRemoveZone = false
+                        },
+                        onReorderDrag = reorder@{ deltaInContainer, pointerInContainer ->
+                            interactionState.dragOffsetX += deltaInContainer.x
+                            interactionState.dragOffsetY += deltaInContainer.y
+                            interactionState.dragPointerInContainer = pointerInContainer
+                            interactionState.updateRemoveZoneHover(pointerInContainer, removeZoneExpandPx)
+
+                            val visible = staggeredGridState.layoutInfo.visibleItemsInfo
+                            val currentInfo = visible
+                                .firstOrNull { it.key == widget.appWidgetId }
+                                ?: return@reorder
+                            val draggedCenterX =
+                                currentInfo.offset.x + currentInfo.size.width / 2f + interactionState.dragOffsetX
+                            val draggedCenterY =
+                                currentInfo.offset.y + currentInfo.size.height / 2f + interactionState.dragOffsetY
+                            val targetInfo = visible.firstOrNull { info ->
+                                info.index in interactionState.widgets.indices &&
+                                    info.key != widget.appWidgetId &&
+                                    draggedCenterX >= info.offset.x &&
+                                    draggedCenterX <= info.offset.x + info.size.width &&
+                                    draggedCenterY >= info.offset.y &&
+                                    draggedCenterY <= info.offset.y + info.size.height
+                            } ?: return@reorder
+
+                            val from = interactionState.widgets.indexOfFirst {
+                                it.appWidgetId == widget.appWidgetId
                             }
-                        }
-
-                        if (isResizing) {
-                            WidgetResizeSnapBadge(
-                                heightDp = displayHeightDp.value.roundToInt(),
-                                appWidgetId = widget.appWidgetId,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(12.dp)
-                            )
-                        }
-                    }
+                            val to = targetInfo.index
+                            if (from in interactionState.widgets.indices &&
+                                to in interactionState.widgets.indices &&
+                                from != to
+                            ) {
+                                val mutable = interactionState.widgets.toMutableList()
+                                val moved = mutable.removeAt(from)
+                                mutable.add(to, moved)
+                                interactionState.widgets = mutable
+                                interactionState.dragOffsetX +=
+                                    (currentInfo.offset.x - targetInfo.offset.x).toFloat()
+                                interactionState.dragOffsetY +=
+                                    (currentInfo.offset.y - targetInfo.offset.y).toFloat()
+                            }
+                        },
+                        onReorderEnd = {
+                            val removeSelected = interactionState.isOverRemoveZone
+                            val updatedList = interactionState.widgets.toList()
+                            interactionState.clearDragState()
+                            if (removeSelected) {
+                                onRemoveWidget(widget)
+                            } else {
+                                onReorderWidgets(updatedList)
+                            }
+                        },
+                        onGestureCancel = {
+                            interactionState.clearResizeState()
+                            interactionState.clearDragState()
+                        },
+                        itemTag = "widget_grid_square_${widget.appWidgetId}"
+                    )
                 }
 
                 item(
                     key = "widgets_add_footer",
-                    span = { GridItemSpan(maxLineSpan) }
+                    span = StaggeredGridItemSpan.FullLine
                 ) {
                     Box(
                         modifier = Modifier
@@ -835,7 +677,7 @@ fun WidgetsPage(
         }
 
         AnimatedVisibility(
-            visible = draggingWidgetId != null,
+            visible = interactionState.draggingWidgetId != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -844,9 +686,9 @@ fun WidgetsPage(
                 .zIndex(20f)
         ) {
             WidgetRemoveDropTarget(
-                isHighlighted = isOverRemoveZone,
+                isHighlighted = interactionState.isOverRemoveZone,
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    removeZoneRectInContainer = containerCoords?.let { root ->
+                    interactionState.removeZoneRectInContainer = containerCoords?.let { root ->
                         val topLeft = root.localPositionOf(coords, Offset.Zero)
                         Rect(
                             left = topLeft.x,
@@ -856,6 +698,162 @@ fun WidgetsPage(
                         )
                     } ?: coords.boundsInParent()
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WidgetTile(
+    widget: PlacedWidget,
+    index: Int,
+    sizing: WidgetSizingSpec,
+    displayHeightDp: Dp,
+    shape: Shape,
+    canResize: Boolean,
+    showFocusEffects: Boolean,
+    focusEnabled: Boolean,
+    firstItemFocusRequester: FocusRequester?,
+    canNavigateUp: Boolean,
+    isGestureActive: Boolean,
+    isDragging: Boolean,
+    isResizing: Boolean,
+    isOverRemoveZone: Boolean,
+    dragOffsetX: Float,
+    dragOffsetY: Float,
+    containerCoordinates: () -> LayoutCoordinates?,
+    hostController: AppWidgetHostController,
+    widgetContentSlot: (@Composable (PlacedWidget, WidgetSizingSpec) -> Unit)?,
+    onNavigateUpToNav: (() -> Unit)?,
+    onResizeStart: () -> Unit,
+    onResizeDeltaDp: (Float) -> Unit,
+    onResizeEnd: () -> Unit,
+    onReorderStart: () -> Unit,
+    onReorderDrag: (deltaInContainer: Offset, pointerInContainer: Offset) -> Unit,
+    onReorderEnd: () -> Unit,
+    onGestureCancel: () -> Unit,
+    itemTag: String
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val rawFocused by interaction.collectIsFocusedAsState()
+    val isFocused = showFocusEffects && rawFocused
+    var itemCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var hostViewRef by remember { mutableStateOf<NexusAppWidgetHostView?>(null) }
+    val displaySizing = remember(sizing, displayHeightDp) {
+        sizing.copy(targetHeightDp = displayHeightDp)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isDragging || isResizing) 10f else 0f)
+            .onGloballyPositioned { itemCoords = it }
+            .graphicsLayer {
+                if (isDragging) {
+                    translationX = dragOffsetX
+                    translationY = dragOffsetY
+                    scaleX = 1.02f
+                    scaleY = 1.02f
+                    alpha = if (isOverRemoveZone) 0.55f else 1f
+                }
+            }
+            .widgetHoldGesture(
+                widgetId = widget.appWidgetId,
+                canResizeVertically = canResize,
+                containerCoordinates = containerCoordinates,
+                itemCoordinates = { itemCoords },
+                onCancelHostTouch = { hostViewRef?.cancelTouchTrackingForHostGesture() },
+                onResizeStart = onResizeStart,
+                onResizeDeltaDp = onResizeDeltaDp,
+                onResizeEnd = onResizeEnd,
+                onReorderStart = onReorderStart,
+                onReorderDrag = onReorderDrag,
+                onReorderEnd = onReorderEnd,
+                onGestureCancel = onGestureCancel
+            )
+    ) {
+        Surface(
+            shape = shape,
+            tonalElevation = 0.dp,
+            color = lerp(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.surfaceContainerHighest,
+                0.6f
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(displayHeightDp)
+                .then(
+                    if (index == 0 && firstItemFocusRequester != null) {
+                        Modifier.focusRequester(firstItemFocusRequester)
+                    } else {
+                        Modifier
+                    }
+                )
+                .focusable(enabled = focusEnabled, interactionSource = interaction)
+                .then(
+                    when {
+                        isDragging && isOverRemoveZone ->
+                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.error, shape)
+                        isDragging || isResizing ->
+                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
+                        isFocused ->
+                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
+                        else -> Modifier
+                    }
+                )
+                .onPreviewKeyEvent { keyEvent ->
+                    if (canNavigateUp &&
+                        !isGestureActive &&
+                        onNavigateUpToNav != null &&
+                        keyEvent.type == KeyEventType.KeyDown &&
+                        keyEvent.key == Key.DirectionUp
+                    ) {
+                        onNavigateUpToNav()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .clip(shape)
+                .testTag(itemTag)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                val contentMod = if (sizing.coversFullContainer) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.size(width = sizing.targetWidthDp, height = displayHeightDp)
+                }
+                Box(
+                    modifier = contentMod
+                        .clip(shape)
+                        .testTag("widget_content_${widget.appWidgetId}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (widgetContentSlot != null) {
+                        widgetContentSlot(widget, displaySizing)
+                    } else {
+                        DefaultHostedWidgetContent(
+                            widget = widget,
+                            sizing = displaySizing,
+                            hostController = hostController,
+                            onHostViewReady = { hostViewRef = it }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isResizing) {
+            WidgetResizeSnapBadge(
+                heightDp = displayHeightDp.value.roundToInt(),
+                appWidgetId = widget.appWidgetId,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
             )
         }
     }
@@ -951,7 +949,8 @@ private fun Modifier.widgetHoldGesture(
                 }
             }
 
-            val isResize = currentCanResize && isWidgetBottomCornerTouch(downPos, itemSize, cornerSizePx)
+            val isResize = currentCanResize &&
+                isWidgetBottomCornerTouch(downPos, itemSize, cornerSizePx)
             var lastContainerPos = toContainerPos(downPos)
             var completedNormally = false
 
@@ -1243,8 +1242,6 @@ private fun EmptyWidgetsState(
         }
     }
 }
-
-
 
 @Composable
 fun WidgetPickerModal(

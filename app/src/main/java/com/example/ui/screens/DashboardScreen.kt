@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -377,7 +378,7 @@ fun DashboardScreen(
     val gamesRowState = rememberLazyListState()
     val appsListState = rememberLazyListState()
     val widgetsListState = rememberLazyListState()
-    val widgetsGridState = rememberLazyGridState()
+    val widgetsMasonryState = rememberLazyStaggeredGridState()
     val scope = rememberCoroutineScope()
     val letterRailBottomGapPx = with(LocalDensity.current) {
         LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
@@ -1013,7 +1014,7 @@ fun DashboardScreen(
                                             runCatching { navFirstFocusRequester.requestFocus() }
                                         },
                                         listState = widgetsListState,
-                                        gridState = widgetsGridState,
+                                        staggeredGridState = widgetsMasonryState,
                                         topContentInset = contentTopInset,
                                         modifier = if (isCompactLandscape) {
                                             Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
@@ -1390,8 +1391,8 @@ fun DashboardScreen(
                                         widgetsListState.firstVisibleItemScrollOffset
                                     ),
                                     scrollReveal(
-                                        widgetsGridState.firstVisibleItemIndex,
-                                        widgetsGridState.firstVisibleItemScrollOffset
+                                        widgetsMasonryState.firstVisibleItemIndex,
+                                        widgetsMasonryState.firstVisibleItemScrollOffset
                                     )
                                 )
                                 MainLibraryTab.GAMES -> scrollReveal(
