@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.service.PlacedWidget
+import com.example.data.service.WIDGET_HORIZONTAL_SNAP_DIVISIONS
 import com.example.data.service.WIDGET_RESIZE_GRID_DP
 import com.example.data.service.WIDGET_RESIZE_SNAP_DP
 import com.example.data.service.WidgetCapabilities
@@ -54,8 +55,11 @@ import com.example.data.service.resolveMasonryColumnWidth
 import com.example.data.service.resolveMasonryWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
+import com.example.data.service.resolveWidgetFractionWidthAtMost
 import com.example.data.service.resolveWidgetHorizontalResizeRange
+import com.example.data.service.resolveWidgetHorizontalSpanWidthDp
 import com.example.data.service.snapWidgetSizeToStepDp
+import com.example.data.service.snapWidgetWidthToFractionDp
 import com.example.ui.viewmodel.MainLibraryTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -581,6 +585,104 @@ class WidgetsLayoutAndCapsuleTest {
         val narrowContainer = resolveWidgetHorizontalResizeRange(caps, 200.dp)
         assertEquals(200f, narrowContainer.start.value, 0.5f)
         assertEquals(200f, narrowContainer.endInclusive.value, 0.5f)
+    }
+
+    @Test
+    fun `horizontal widths use 1 twelfth column spans of the container width`() {
+        assertEquals(12, WIDGET_HORIZONTAL_SNAP_DIVISIONS)
+        val container = 379.dp
+        assertEquals(181.5f, resolveWidgetHorizontalSpanWidthDp(6, container).value, 0.01f)
+        assertEquals(379f, resolveWidgetHorizontalSpanWidthDp(12, container).value, 0.01f)
+        val halfWidth = resolveWidgetHorizontalSpanWidthDp(6, container).value.toInt()
+        val thirdWidth = resolveWidgetHorizontalSpanWidthDp(4, container).value.toInt()
+        assertTrue(2 * halfWidth + 16 <= 379)
+        assertTrue(3 * thirdWidth + 32 <= 379)
+
+        val range = 80.dp..container
+        assertEquals(181, snapWidgetWidthToFractionDp(189f, range, container))
+        assertEquals(181, snapWidgetWidthToFractionDp(170f, range, container))
+        assertEquals(214, snapWidgetWidthToFractionDp(200f, range, container))
+        assertEquals(379, snapWidgetWidthToFractionDp(370f, range, container))
+        assertEquals(181, snapWidgetWidthToFractionDp(220f, 80.dp..200.dp, container))
+
+        assertEquals(181, resolveWidgetFractionWidthAtMost(203f, 72f, container))
+        assertEquals(181, resolveWidgetFractionWidthAtMost(203f, 180f, container))
+        assertEquals(148, resolveWidgetFractionWidthAtMost(170f, 72f, container))
+        assertEquals(null, resolveWidgetFractionWidthAtMost(-16f, 180f, container))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `horizontal resize snaps to 1 twelfth spans at the center and the full edge`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        var widgets by mutableStateOf(
+            listOf(PlacedWidget(101, "com.example.w1", "WidgetOne", "Tasks"))
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onResizeWidget = { id, widthDp, heightDp ->
+                        widgets = widgets.map {
+                            if (it.appWidgetId == id) {
+                                it.copy(customWidthDp = widthDp, customHeightDp = heightDp)
+                            } else {
+                                it
+                            }
+                        }
+                    },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").performClick()
+        composeRule.waitForIdle()
+
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        composeRule.onNodeWithTag("widget_resize_handle_end_101").performTouchInput {
+            down(center)
+            moveBy(Offset(-210f * density, 0f))
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+        // 411dp phone width minus 32dp padding leaves 379dp: 6 of 12 columns is 181dp.
+        assertEquals(181, widgets.first().customWidthDp)
+        val halfBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        assertEquals(181f, halfBounds.right.value - halfBounds.left.value, 2f)
+
+        // Dragging past the last snapshot returns the widget to the full width edge.
+        composeRule.onNodeWithTag("widget_resize_handle_end_101").performTouchInput {
+            down(center)
+            moveBy(Offset(300f * density, 0f))
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(379, widgets.first().customWidthDp)
+        val fullBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        assertEquals(379f, fullBounds.right.value - fullBounds.left.value, 2f)
     }
 
     @Test
@@ -1141,12 +1243,12 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf(101, 102), widgets.map { it.appWidgetId })
-        assertEquals(200, widgets.first { it.appWidgetId == 102 }.customWidthDp)
+        assertEquals(181, widgets.first { it.appWidgetId == 102 }.customWidthDp)
         val firstBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
         val secondBounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
         assertEquals(firstBounds.top.value, secondBounds.top.value, 1f)
         assertEquals(160f, firstBounds.right.value - firstBounds.left.value, 1f)
-        assertEquals(200f, secondBounds.right.value - secondBounds.left.value, 1f)
+        assertEquals(181f, secondBounds.right.value - secondBounds.left.value, 1f)
         assertEquals(16f, secondBounds.left.value - firstBounds.right.value, 1f)
     }
 
@@ -1210,9 +1312,9 @@ class WidgetsLayoutAndCapsuleTest {
         val secondAfter = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
         assertEquals(firstAfter.top.value, secondAfter.top.value, 1f)
         assertEquals(16f, secondAfter.left.value - firstAfter.right.value, 1f)
-        assertEquals(180f, firstAfter.right.value - firstAfter.left.value, 1f)
-        assertEquals(180f, secondAfter.right.value - secondAfter.left.value, 1f)
-        assertEquals(376f, firstAfter.right.value - firstAfter.left.value + 16f +
+        assertEquals(181f, firstAfter.right.value - firstAfter.left.value, 1f)
+        assertEquals(181f, secondAfter.right.value - secondAfter.left.value, 1f)
+        assertEquals(378f, firstAfter.right.value - firstAfter.left.value + 16f +
             (secondAfter.right.value - secondAfter.left.value), 1.5f)
     }
 

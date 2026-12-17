@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 @Immutable
@@ -84,6 +86,74 @@ const val WIDGET_RESIZE_GRID_DP = 4
  * so 1 cm = 63dp) and stays aligned to the 4dp grid.
  */
 const val WIDGET_RESIZE_SNAP_DP = 64
+
+/** Horizontal widths snap to spans of a 12-column grid across the container width. */
+const val WIDGET_HORIZONTAL_SNAP_DIVISIONS = 12
+
+/**
+ * Width for [columns] of [WIDGET_HORIZONTAL_SNAP_DIVISIONS] columns across
+ * [containerWidthDp]. Gaps inside the span are included, so spans that add up to all
+ * columns fill the row with even spacing.
+ */
+fun resolveWidgetHorizontalSpanWidthDp(
+    columns: Int,
+    containerWidthDp: Dp,
+    spacing: Dp = WIDGET_GRID_SPACING
+): Dp {
+    val safeColumns = columns.coerceIn(1, WIDGET_HORIZONTAL_SNAP_DIVISIONS)
+    val available = containerWidthDp.value.coerceAtLeast(0f)
+    if (available <= 0f) return 0.dp
+    if (safeColumns == WIDGET_HORIZONTAL_SNAP_DIVISIONS) return available.dp
+    val gap = spacing.value.coerceAtLeast(0f)
+        .coerceAtMost(available / WIDGET_HORIZONTAL_SNAP_DIVISIONS)
+    val cell = (available - gap * (WIDGET_HORIZONTAL_SNAP_DIVISIONS - 1)) /
+        WIDGET_HORIZONTAL_SNAP_DIVISIONS
+    return (cell * safeColumns + gap * (safeColumns - 1))
+        .coerceIn(0f, available)
+        .dp
+}
+
+/**
+ * Snaps a horizontal resize width to the nearest 1/12 span of [containerWidthDp]. Spans are
+ * rounded down so two spans still fit side by side. Spans outside [range] are skipped.
+ */
+fun snapWidgetWidthToFractionDp(
+    rawWidthDp: Float,
+    range: ClosedRange<Dp>,
+    containerWidthDp: Dp
+): Int {
+    val minDp = ceil(range.start.value).toInt()
+    val maxDp = floor(range.endInclusive.value).toInt().coerceAtLeast(minDp)
+    if (containerWidthDp.value <= 0f) {
+        return rawWidthDp.roundToInt().coerceIn(minDp, maxDp)
+    }
+    val candidates = (1..WIDGET_HORIZONTAL_SNAP_DIVISIONS).map { columns ->
+        floor(resolveWidgetHorizontalSpanWidthDp(columns, containerWidthDp).value).toInt()
+    }
+    val allowed = candidates.filter { it in minDp..maxDp }
+    val pool = allowed.ifEmpty { candidates }
+    val nearest = pool.minByOrNull { kotlin.math.abs(it - rawWidthDp) } ?: rawWidthDp.roundToInt()
+    return nearest.coerceIn(minDp, maxDp)
+}
+
+/**
+ * Largest 1/12 span width that is not wider than [maxWidthDp] and not narrower than
+ * [minWidthDp], or null when no span fits.
+ */
+fun resolveWidgetFractionWidthAtMost(
+    maxWidthDp: Float,
+    minWidthDp: Float,
+    containerWidthDp: Dp
+): Int? {
+    for (columns in WIDGET_HORIZONTAL_SNAP_DIVISIONS downTo 1) {
+        val width = floor(resolveWidgetHorizontalSpanWidthDp(columns, containerWidthDp).value)
+            .toInt()
+        if (width <= maxWidthDp + 0.5f && width >= minWidthDp - 0.5f) {
+            return width
+        }
+    }
+    return null
+}
 
 /**
  * Snaps a resized dimension to [WIDGET_RESIZE_SNAP_DP] increments relative to the

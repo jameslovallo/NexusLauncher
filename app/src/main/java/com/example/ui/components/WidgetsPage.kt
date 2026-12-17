@@ -157,7 +157,6 @@ import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import com.example.data.service.PlacedWidget
 import com.example.data.service.WIDGET_GRID_SPACING
-import com.example.data.service.WIDGET_RESIZE_GRID_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetSizingSpec
 import com.example.data.service.canResizeWidget
@@ -169,9 +168,11 @@ import com.example.data.service.resolveMasonryColumnWidth
 import com.example.data.service.resolveMasonryWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
+import com.example.data.service.resolveWidgetFractionWidthAtMost
 import com.example.data.service.resolveWidgetHorizontalResizeRange
 import com.example.data.service.resolveWidgetVerticalResizeRange
 import com.example.data.service.snapWidgetSizeToStepDp
+import com.example.data.service.snapWidgetWidthToFractionDp
 import com.example.ui.theme.NexusShape
 import kotlin.math.roundToInt
 
@@ -276,17 +277,18 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
         initialWidthDp: Dp,
         initialHeightDp: Dp,
         widthRange: ClosedRange<Dp>,
-        heightRange: ClosedRange<Dp>
+        heightRange: ClosedRange<Dp>,
+        containerWidthDp: Dp
     ) {
         activeResizeWidgetId = widgetId
         resizeStartWidthDp = initialWidthDp.value
         resizeStartHeightDp = initialHeightDp.value
         resizeRawWidthDp = initialWidthDp.value
         resizeRawHeightDp = initialHeightDp.value
-        resizeSnappedWidthDp = snapWidgetSizeToStepDp(
-            rawSizeDp = initialWidthDp.value,
+        resizeSnappedWidthDp = snapWidgetWidthToFractionDp(
+            rawWidthDp = initialWidthDp.value,
             range = widthRange,
-            anchorDp = initialWidthDp.value
+            containerWidthDp = containerWidthDp
         )
         resizeSnappedHeightDp = snapWidgetSizeToStepDp(
             rawSizeDp = initialHeightDp.value,
@@ -297,14 +299,18 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
         resizeHeightTouched = false
     }
 
-    fun applyResizeWidthDelta(deltaDp: Float, range: ClosedRange<Dp>) {
+    fun applyResizeWidthDelta(
+        deltaDp: Float,
+        range: ClosedRange<Dp>,
+        containerWidthDp: Dp
+    ) {
         resizeWidthTouched = true
         resizeRawWidthDp = (resizeRawWidthDp + deltaDp)
             .coerceIn(range.start.value, range.endInclusive.value)
-        resizeSnappedWidthDp = snapWidgetSizeToStepDp(
-            rawSizeDp = resizeRawWidthDp,
+        resizeSnappedWidthDp = snapWidgetWidthToFractionDp(
+            rawWidthDp = resizeRawWidthDp,
             range = range,
-            anchorDp = resizeStartWidthDp
+            containerWidthDp = containerWidthDp
         )
     }
 
@@ -325,12 +331,13 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
      */
     fun commitResize(
         widthRange: ClosedRange<Dp>,
-        heightRange: ClosedRange<Dp>
+        heightRange: ClosedRange<Dp>,
+        containerWidthDp: Dp
     ): Pair<Int?, Int?> {
-        val finalWidth = resizeSnappedWidthDp ?: snapWidgetSizeToStepDp(
-            rawSizeDp = resizeStartWidthDp,
+        val finalWidth = resizeSnappedWidthDp ?: snapWidgetWidthToFractionDp(
+            rawWidthDp = resizeStartWidthDp,
             range = widthRange,
-            anchorDp = resizeStartWidthDp
+            containerWidthDp = containerWidthDp
         )
         val finalHeight = resizeSnappedHeightDp ?: snapWidgetSizeToStepDp(
             rawSizeDp = resizeStartHeightDp,
@@ -355,6 +362,7 @@ private data class WidgetLayoutEntry(
     val widget: PlacedWidget,
     val index: Int,
     val sizing: WidgetSizingSpec,
+    val containerWidthDp: Dp,
     val widthRange: ClosedRange<Dp>,
     val heightRange: ClosedRange<Dp>,
     val canResize: Boolean,
@@ -433,6 +441,7 @@ private fun buildWidgetLayoutRows(
             widget = widget,
             index = index,
             sizing = sizing,
+            containerWidthDp = containerWidth,
             widthRange = baseWidthRange,
             heightRange = heightRange,
             canResize = canResize,
@@ -522,7 +531,8 @@ private fun computeWidgetDropPlan(
     pointerY: Float,
     spacingPx: Float,
     density: Float,
-    availableWidthDp: Float
+    availableWidthDp: Float,
+    fractionContainerWidthDp: Float
 ): WidgetDropPlan? {
     val draggedRowIndex = rows.indexOfFirst { row ->
         row.entries.any { it.widget.appWidgetId == draggedWidgetId }
@@ -615,17 +625,14 @@ private fun computeWidgetDropPlan(
         var finalTargetWidthsDp = targetWidthsDp
         var finalDraggedWidthDp = draggedWidthDp
         if (draggedWidthDp > remainingForDraggedDp + 0.5f && draggedEntry.canResizeWidth) {
-            val minWidthDp = draggedEntry.widthRange.start.value
-            if (remainingForDraggedDp + 0.5f >= minWidthDp) {
-                val grid = WIDGET_RESIZE_GRID_DP.toFloat()
-                val floored = kotlin.math.floor(remainingForDraggedDp / grid) * grid
-                val candidate = maxOf(minWidthDp, floored)
-                    .coerceAtMost(remainingForDraggedDp)
-                if (candidate + 0.5f >= minWidthDp) {
-                    val fitted = candidate.roundToInt()
-                    fittedWidths[draggedWidgetId] = fitted
-                    finalDraggedWidthDp = fitted.toFloat()
-                }
+            val fitted = resolveWidgetFractionWidthAtMost(
+                maxWidthDp = remainingForDraggedDp,
+                minWidthDp = draggedEntry.widthRange.start.value,
+                containerWidthDp = fractionContainerWidthDp.dp
+            )
+            if (fitted != null) {
+                fittedWidths[draggedWidgetId] = fitted
+                finalDraggedWidthDp = fitted.toFloat()
             }
         }
         val fitsAfterDraggedShrink = existingWidthDp + gapsDp + finalDraggedWidthDp <=
@@ -667,23 +674,25 @@ private fun computeWidgetDropPlan(
                         }
                     }
                 }
-                val grid = WIDGET_RESIZE_GRID_DP.toDouble()
                 val intWidths = IntArray(allEntries.size)
-                var fitsOnGrid = true
+                var fitsOnFraction = true
                 for (i in allEntries.indices) {
                     if (!entryResizable[i]) {
                         intWidths[i] = currentWidths[i].roundToInt()
                         continue
                     }
-                    var width = kotlin.math.floor(resultWidths[i] / grid) * grid
-                    if (width < minimumFinalWidths[i]) width = minimumFinalWidths[i].toDouble()
-                    if (width > currentWidths[i]) width = currentWidths[i].toDouble()
-                    intWidths[i] = width.roundToInt()
-                    if (intWidths[i].toDouble() > resultWidths[i] + 0.5) {
-                        fitsOnGrid = false
+                    val snappedWidth = resolveWidgetFractionWidthAtMost(
+                        maxWidthDp = resultWidths[i].toFloat(),
+                        minWidthDp = minimumFinalWidths[i],
+                        containerWidthDp = fractionContainerWidthDp.dp
+                    )
+                    if (snappedWidth == null) {
+                        fitsOnFraction = false
+                        break
                     }
+                    intWidths[i] = snappedWidth
                 }
-                if (fitsOnGrid && intWidths.sum().toFloat() <= availableForWidths + 0.5f) {
+                if (fitsOnFraction && intWidths.sum().toFloat() <= availableForWidths + 0.5f) {
                     finalTargetWidthsDp = intWidths.dropLast(1).map { it.toFloat() }
                     finalDraggedWidthDp = intWidths.last().toFloat()
                     for (i in targetEntries.indices) {
@@ -829,6 +838,7 @@ private fun rememberWidgetDropTarget(
     spacingPx: Float,
     density: Float,
     availableWidthDp: Float,
+    fractionContainerWidthDp: Float,
     containerCoordinates: () -> LayoutCoordinates?,
     hostController: AppWidgetHostController,
     onReorderWidgets: (List<PlacedWidget>) -> Unit
@@ -838,6 +848,7 @@ private fun rememberWidgetDropTarget(
     val spacingState = rememberUpdatedState(spacingPx)
     val densityState = rememberUpdatedState(density)
     val availableWidthState = rememberUpdatedState(availableWidthDp)
+    val fractionContainerWidthState = rememberUpdatedState(fractionContainerWidthDp)
     val containerCoordinatesState = rememberUpdatedState(containerCoordinates)
     val onReorderState = rememberUpdatedState(onReorderWidgets)
     return remember(interactionState, hostController) {
@@ -854,7 +865,8 @@ private fun rememberWidgetDropTarget(
                 pointerY = pointer.y,
                 spacingPx = spacingState.value,
                 density = densityState.value,
-                availableWidthDp = availableWidthState.value
+                availableWidthDp = availableWidthState.value,
+                fractionContainerWidthDp = fractionContainerWidthState.value
             )
 
             private fun updateDropIndicator(event: DragAndDropEvent, payload: WidgetDragPayload) {
@@ -991,7 +1003,8 @@ private fun WidgetRowContent(
                         initialWidthDp = entry.sizing.targetWidthDp,
                         initialHeightDp = entry.sizing.targetHeightDp,
                         widthRange = entry.widthRange,
-                        heightRange = entry.heightRange
+                        heightRange = entry.heightRange,
+                        containerWidthDp = entry.containerWidthDp
                     )
                 }
                 if (canMove) {
@@ -999,14 +1012,22 @@ private fun WidgetRowContent(
                 }
             },
             onResizeWidthDelta = { deltaDp ->
-                interactionState.applyResizeWidthDelta(deltaDp, entry.widthRange)
+                interactionState.applyResizeWidthDelta(
+                    deltaDp,
+                    entry.widthRange,
+                    entry.containerWidthDp
+                )
             },
             onResizeHeightDelta = { deltaDp ->
                 interactionState.applyResizeHeightDelta(deltaDp, entry.heightRange)
             },
             onResizeCommit = {
                 val (changedWidth, changedHeight) =
-                    interactionState.commitResize(entry.widthRange, entry.heightRange)
+                    interactionState.commitResize(
+                        entry.widthRange,
+                        entry.heightRange,
+                        entry.containerWidthDp
+                    )
                 onResizeWidget(
                     widget.appWidgetId,
                     changedWidth?.takeIf { entry.canResizeWidth } ?: widget.customWidthDp,
@@ -1218,6 +1239,7 @@ fun WidgetsPage(
                 spacingPx = spacingPx,
                 density = density.density,
                 availableWidthDp = availableWidth.value,
+                fractionContainerWidthDp = availableWidth.value,
                 containerCoordinates = { containerCoords },
                 hostController = hostController,
                 onReorderWidgets = onReorderWidgets
@@ -1323,6 +1345,7 @@ fun WidgetsPage(
                 spacingPx = spacingPx,
                 density = density.density,
                 availableWidthDp = availableWidth.value,
+                fractionContainerWidthDp = columnWidth.value,
                 containerCoordinates = { containerCoords },
                 hostController = hostController,
                 onReorderWidgets = onReorderWidgets
