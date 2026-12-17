@@ -12,6 +12,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetStore
 import com.example.data.service.canResizeWidgetHorizontally
 import com.example.data.service.canResizeWidgetVertically
+import com.example.data.service.packWidgetsIntoRows
 import com.example.data.service.resolveMasonryColumnWidth
 import com.example.data.service.resolveMasonryWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
@@ -130,6 +133,127 @@ class WidgetsLayoutAndCapsuleTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `phone places narrow widgets side by side and wraps wide widgets to a new row`() {
+        val widgets = listOf(
+            PlacedWidget(101, "com.example.w1", "WidgetOne", "Narrow One", customWidthDp = 180, customHeightDp = 120),
+            PlacedWidget(102, "com.example.w2", "WidgetTwo", "Narrow Two", customWidthDp = 180, customHeightDp = 120),
+            PlacedWidget(103, "com.example.w3", "WidgetThree", "Wide")
+        )
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 120.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 120.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            103 to WidgetCapabilities(
+                minWidthDp = 120.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val first = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val second = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        val third = composeRule.onNodeWithTag("widget_phone_item_103").getUnclippedBoundsInRoot()
+
+        assertEquals(first.top.value, second.top.value, 1f)
+        assertEquals(180f, first.right.value - first.left.value, 1f)
+        assertEquals(180f, second.right.value - second.left.value, 1f)
+        assertEquals(16f, second.left.value - first.right.value, 1f)
+        assertEquals(first.bottom.value + 16f, third.top.value, 1f)
+        assertTrue("Expected the wide widget to fill the row", third.right.value - third.left.value > 350f)
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp-w1280dp-h800dp-xhdpi")
+    fun `large device masonry rows keep side by side widgets together when columns reflow`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 140.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 140.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            103 to WidgetCapabilities(
+                minWidthDp = 180.dp,
+                minHeightDp = 140.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        val widgets = listOf(
+            PlacedWidget(101, "com.example.w1", "WidgetOne", "One"),
+            PlacedWidget(102, "com.example.w2", "WidgetTwo", "Two"),
+            PlacedWidget(103, "com.example.w3", "WidgetThree", "Three")
+        )
+        var pageWidth by mutableStateOf(1280.dp)
+
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(pageWidth).height(800.dp)) {
+                    WidgetsPage(
+                        widgets = widgets,
+                        showFocusEffects = false,
+                        onAddWidgetClick = {},
+                        capabilitiesProvider = { capabilities[it.appWidgetId] },
+                        widgetContentSlot = { widget, _ ->
+                            Box(Modifier.fillMaxSize()) {
+                                Text(widget.label)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wide101 = composeRule.onNodeWithTag("widget_grid_square_101").getUnclippedBoundsInRoot()
+        val wide102 = composeRule.onNodeWithTag("widget_grid_square_102").getUnclippedBoundsInRoot()
+        val wide103 = composeRule.onNodeWithTag("widget_grid_square_103").getUnclippedBoundsInRoot()
+        assertEquals(wide101.top.value, wide102.top.value, 1f)
+        assertEquals(wide102.top.value, wide103.top.value, 1f)
+        assertTrue("Expected three columns on the wide layout", wide101.right.value - wide101.left.value > 380f)
+
+        composeRule.runOnIdle { pageWidth = 800.dp }
+        composeRule.waitForIdle()
+
+        val narrow101 = composeRule.onNodeWithTag("widget_grid_square_101").getUnclippedBoundsInRoot()
+        val narrow102 = composeRule.onNodeWithTag("widget_grid_square_102").getUnclippedBoundsInRoot()
+        val narrow103 = composeRule.onNodeWithTag("widget_grid_square_103").getUnclippedBoundsInRoot()
+        assertEquals(narrow101.top.value, narrow102.top.value, 1f)
+        assertEquals(376f, narrow101.right.value - narrow101.left.value, 1f)
+        assertEquals(376f, narrow102.right.value - narrow102.left.value, 1f)
+        assertEquals(16f, narrow102.left.value - narrow101.right.value, 1f)
+        assertEquals(narrow101.bottom.value + 16f, narrow103.top.value, 1f)
+    }
+
+    @Test
     @Config(qualifiers = "sw600dp-w1280dp-h800dp-xhdpi")
     fun `large device masonry grid uses responsive columns with variable heights and centered fixed widgets`() {
         val capabilities = mapOf(
@@ -182,9 +306,11 @@ class WidgetsLayoutAndCapsuleTest {
         val tile1W = tile101.right.value - tile101.left.value
         val tile2W = tile102.right.value - tile102.left.value
         val tile3W = tile103.right.value - tile103.left.value
-        assertTrue("Expected three masonry columns across the large screen", tile1W > 380f)
-        assertEquals(tile1W, tile2W, 1f)
+        assertTrue("Expected the first widget to fill one masonry column", tile1W > 380f)
+        assertEquals(220f, tile2W, 1f)
         assertEquals(260f, tile3W, 1f)
+        assertEquals(16f, tile102.left.value - tile101.right.value, 1f)
+        assertEquals(16f, tile103.left.value - tile102.right.value, 1f)
         assertEquals(180f, tile1H, 1f)
         assertEquals(140f, tile2H, 1f)
         assertEquals(120f, tile3H, 1f)
@@ -240,6 +366,19 @@ class WidgetsLayoutAndCapsuleTest {
         assertTrue(resizableSpec.coversFullContainer)
         assertEquals(column2.value, resizableSpec.targetWidthDp.value, 0.5f)
         assertEquals(320f, resizableSpec.targetHeightDp.value, 0.5f)
+    }
+
+    @Test
+    fun `widget rows pack side by side and wrap when horizontal space runs out`() {
+        assertEquals(
+            listOf(listOf(0, 1), listOf(2), listOf(3)),
+            packWidgetsIntoRows(listOf(180.dp, 180.dp, 379.dp, 120.dp), 379.dp)
+        )
+        assertEquals(
+            listOf(listOf(0, 1), listOf(2)),
+            packWidgetsIntoRows(listOf(181.5.dp, 181.5.dp, 100.dp), 379.dp)
+        )
+        assertEquals(emptyList<List<Int>>(), packWidgetsIntoRows(emptyList(), 379.dp))
     }
 
     @Test

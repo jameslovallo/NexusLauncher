@@ -147,6 +147,38 @@ fun resolveMasonryColumnWidth(
 }
 
 /**
+ * Packs widgets into horizontal rows in list order. A widget joins the current row when
+ * it fits inside [availableWidthDp] with [spacing] between neighbors; otherwise it starts
+ * a new row. Widths are in dp.
+ */
+fun packWidgetsIntoRows(
+    widthsDp: List<Dp>,
+    availableWidthDp: Dp,
+    spacing: Dp = WIDGET_GRID_SPACING
+): List<List<Int>> {
+    if (widthsDp.isEmpty()) return emptyList()
+    val maxWidth = availableWidthDp.value.coerceAtLeast(0f)
+    val gap = spacing.value.coerceAtLeast(0f)
+    val rows = mutableListOf<MutableList<Int>>()
+    var current = mutableListOf<Int>()
+    var usedWidth = 0f
+    widthsDp.forEachIndexed { index, widthDp ->
+        val width = widthDp.value.coerceAtLeast(0f)
+        val neededWidth = if (current.isEmpty()) width else usedWidth + gap + width
+        if (current.isNotEmpty() && neededWidth > maxWidth + 0.5f) {
+            rows.add(current)
+            current = mutableListOf(index)
+            usedWidth = width
+        } else {
+            current.add(index)
+            usedWidth = neededWidth
+        }
+    }
+    if (current.isNotEmpty()) rows.add(current)
+    return rows
+}
+
+/**
  * Resolves a widget's natural size inside one masonry column. The tile width fills the
  * column when the provider permits it; height stays natural unless the user resized it.
  */
