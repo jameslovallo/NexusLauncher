@@ -180,6 +180,7 @@ private val WIDGET_RESIZE_OUTLINE_WIDTH = 4.dp
 private val WIDGET_RESIZE_DOT_SIZE = 14.dp
 private val WIDGET_RESIZE_HANDLE_TOUCH_SIZE = 36.dp
 private val WIDGET_RESIZE_HANDLE_OFFSET = 18.dp
+private val WIDGET_DROP_ROW_SNAP_DP = 32.dp
 
 internal data class WidgetDragPayload(val widgetId: Int)
 
@@ -217,6 +218,7 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
     var moveModeWidgetId by mutableStateOf<Int?>(null)
     var activeDragWidgetId by mutableStateOf<Int?>(null)
     var dragPointerInContainer: Offset? = null
+    var dropIndicatorLineY by mutableStateOf<Float?>(null)
     var contextMenuWidgetId by mutableStateOf<Int?>(null)
     var contextMenuOffset by mutableStateOf(Offset.Zero)
     var styleDialogWidgetId by mutableStateOf<Int?>(null)
@@ -239,11 +241,13 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
         moveModeWidgetId = null
         activeDragWidgetId = null
         dragPointerInContainer = null
+        dropIndicatorLineY = null
     }
 
     fun clearActiveDrag() {
         activeDragWidgetId = null
         dragPointerInContainer = null
+        dropIndicatorLineY = null
     }
 
     fun clearEditState() {
@@ -473,7 +477,43 @@ private fun buildWidgetLayoutRows(
     }
 }
 
-private fun computeDropReorderedWidgets(
+private data class WidgetDropPlan(
+    val reorderedWidgets: List<PlacedWidget>,
+    val rowLineY: Float? = null
+)
+
+private fun buildReorderedWidgets(
+    widgets: List<PlacedWidget>,
+    draggedWidgetId: Int,
+    anchorWidgetId: Int,
+    insertAfter: Boolean,
+    fittedWidths: Map<Int, Int>
+): List<PlacedWidget>? {
+    val mutable = widgets.toMutableList()
+    val from = mutable.indexOfFirst { it.appWidgetId == draggedWidgetId }
+    if (from < 0) return null
+    val moved = mutable.removeAt(from)
+    val anchorIndex = mutable.indexOfFirst { it.appWidgetId == anchorWidgetId }
+    if (anchorIndex < 0) return null
+    val insertIndex = (if (insertAfter) anchorIndex + 1 else anchorIndex)
+        .coerceIn(0, mutable.size)
+    mutable.add(insertIndex, moved)
+    if (fittedWidths.isNotEmpty()) {
+        for (i in mutable.indices) {
+            val newWidth = fittedWidths[mutable[i].appWidgetId]
+            if (newWidth != null && mutable[i].customWidthDp != newWidth) {
+                mutable[i] = mutable[i].copy(customWidthDp = newWidth)
+            }
+        }
+    }
+    return if (mutable == widgets) {
+        null
+    } else {
+        mutable
+    }
+}
+
+private fun computeWidgetDropPlan(
     widgets: List<PlacedWidget>,
     rows: List<WidgetLayoutRow>,
     visibleRows: List<RowBounds>,
@@ -483,7 +523,7 @@ private fun computeDropReorderedWidgets(
     spacingPx: Float,
     density: Float,
     availableWidthDp: Float
-): List<PlacedWidget>? {
+): WidgetDropPlan? {
     val draggedRowIndex = rows.indexOfFirst { row ->
         row.entries.any { it.widget.appWidgetId == draggedWidgetId }
     }
@@ -495,33 +535,74 @@ private fun computeDropReorderedWidgets(
     if (draggedEntryIndex !in draggedRow.entries.indices) return null
     val draggedRowBounds = visibleRows.firstOrNull { it.index == draggedRowIndex } ?: return null
 
+    val pointerInsideDraggedRow = pointerY >= draggedRowBounds.offsetY &&
+        pointerY <= draggedRowBounds.offsetY + draggedRowBounds.height
+    val rowSnapPx = density * WIDGET_DROP_ROW_SNAP_DP.value
+    if (!pointerInsideDraggedRow) {
+        val boundsByIndex = visibleRows
+            .filter { it.index in rows.indices }
+            .associateBy { it.index }
+        data class RowBoundary(
+            val lineY: Float,
+            val anchorWidgetId: Int,
+            val insertAfter: Boolean
+        )
+        val boundaries = mutableListOf<RowBoundary>()
+        boundsByIndex[0]?.let { firstBounds ->
+            boundaries += RowBoundary(
+                lineY = firstBounds.offsetY - spacingPx / 2f,
+                anchorWidgetId = rows.first().entries.first().widget.appWidgetId,
+                insertAfter = false
+            )
+        }
+        for (rowIndex in 1 until rows.size) {
+            val bounds = boundsByIndex[rowIndex] ?: continue
+            boundaries += RowBoundary(
+                lineY = bounds.offsetY - spacingPx / 2f,
+                anchorWidgetId = rows[rowIndex].entries.first().widget.appWidgetId,
+                insertAfter = false
+            )
+        }
+        boundsByIndex[rows.lastIndex]?.let { lastBounds ->
+            boundaries += RowBoundary(
+                lineY = lastBounds.offsetY + lastBounds.height + spacingPx / 2f,
+                anchorWidgetId = rows.last().entries.last().widget.appWidgetId,
+                insertAfter = true
+            )
+        }
+        val nearestBoundary = boundaries.minByOrNull { boundary ->
+            kotlin.math.abs(pointerY - boundary.lineY)
+        }
+        if (nearestBoundary != null &&
+            kotlin.math.abs(pointerY - nearestBoundary.lineY) <= rowSnapPx
+        ) {
+            val boundaryReorder = buildReorderedWidgets(
+                widgets = widgets,
+                draggedWidgetId = draggedWidgetId,
+                anchorWidgetId = nearestBoundary.anchorWidgetId,
+                insertAfter = nearestBoundary.insertAfter,
+                fittedWidths = emptyMap()
+            )
+            if (boundaryReorder != null) {
+                return WidgetDropPlan(
+                    reorderedWidgets = boundaryReorder,
+                    rowLineY = nearestBoundary.lineY
+                )
+            }
+        }
+    }
+
     val targetRowBounds = visibleRows.firstOrNull { bounds ->
         bounds.index != draggedRowIndex &&
             bounds.index in rows.indices &&
             pointerY >= bounds.offsetY &&
             pointerY <= bounds.offsetY + bounds.height
     }
-    val verticalEdgeFraction = 0.3f
-    val targetRelativeY = targetRowBounds?.let { bounds ->
-        if (bounds.height > 0f) (pointerY - bounds.offsetY) / bounds.height else 0.5f
-    }
-    val dropAboveTargetRow = targetRowBounds != null && targetRelativeY != null &&
-        targetRelativeY < verticalEdgeFraction
-    val dropBelowTargetRow = targetRowBounds != null && targetRelativeY != null &&
-        targetRelativeY > 1f - verticalEdgeFraction
-
     val anchorWidgetId: Int
     val insertAfter: Boolean
+    var rowLineY: Float? = null
     val fittedWidths = mutableMapOf<Int, Int>()
-    if (targetRowBounds != null && (dropAboveTargetRow || dropBelowTargetRow)) {
-        val targetRow = rows[targetRowBounds.index]
-        anchorWidgetId = if (dropAboveTargetRow) {
-            targetRow.entries.first().widget.appWidgetId
-        } else {
-            targetRow.entries.last().widget.appWidgetId
-        }
-        insertAfter = dropBelowTargetRow
-    } else if (targetRowBounds != null) {
+    if (targetRowBounds != null) {
         val targetRow = rows[targetRowBounds.index]
         val targetEntries = targetRow.entries
         val draggedEntry = draggedRow.entries[draggedEntryIndex]
@@ -654,6 +735,11 @@ private fun computeDropReorderedWidgets(
             } else {
                 targetEntries.first().widget.appWidgetId
             }
+            rowLineY = if (insertAfter) {
+                targetRowBounds.offsetY + targetRowBounds.height + spacingPx / 2f
+            } else {
+                targetRowBounds.offsetY - spacingPx / 2f
+            }
         }
     } else if (draggedRow.entries.size > 1 &&
         pointerY >= draggedRowBounds.offsetY &&
@@ -701,35 +787,23 @@ private fun computeDropReorderedWidgets(
         if (nextRow != null) {
             anchorWidgetId = rows[nextRow.index].entries.first().widget.appWidgetId
             insertAfter = false
+            rowLineY = nextRow.offsetY - spacingPx / 2f
         } else {
             val previousRow = otherRowBounds.last()
             anchorWidgetId = rows[previousRow.index].entries.last().widget.appWidgetId
             insertAfter = true
+            rowLineY = previousRow.offsetY + previousRow.height + spacingPx / 2f
         }
     }
 
-    val mutable = widgets.toMutableList()
-    val from = mutable.indexOfFirst { it.appWidgetId == draggedWidgetId }
-    if (from < 0) return null
-    val moved = mutable.removeAt(from)
-    val anchorIndex = mutable.indexOfFirst { it.appWidgetId == anchorWidgetId }
-    if (anchorIndex < 0) return null
-    val insertIndex = (if (insertAfter) anchorIndex + 1 else anchorIndex)
-        .coerceIn(0, mutable.size)
-    mutable.add(insertIndex, moved)
-    if (fittedWidths.isNotEmpty()) {
-        for (i in mutable.indices) {
-            val newWidth = fittedWidths[mutable[i].appWidgetId]
-            if (newWidth != null && mutable[i].customWidthDp != newWidth) {
-                mutable[i] = mutable[i].copy(customWidthDp = newWidth)
-            }
-        }
-    }
-    return if (mutable == widgets) {
-        null
-    } else {
-        mutable
-    }
+    val reordered = buildReorderedWidgets(
+        widgets = widgets,
+        draggedWidgetId = draggedWidgetId,
+        anchorWidgetId = anchorWidgetId,
+        insertAfter = insertAfter,
+        fittedWidths = fittedWidths
+    ) ?: return null
+    return WidgetDropPlan(reorderedWidgets = reordered, rowLineY = rowLineY)
 }
 
 private fun widgetDropPointerInContainer(
@@ -768,13 +842,34 @@ private fun rememberWidgetDropTarget(
     val onReorderState = rememberUpdatedState(onReorderWidgets)
     return remember(interactionState, hostController) {
         object : DragAndDropTarget {
-            override fun onStarted(event: DragAndDropEvent) {
-                val payload = event.toAndroidDragEvent().localState as? WidgetDragPayload ?: return
-                interactionState.activeDragWidgetId = payload.widgetId
-                interactionState.dragPointerInContainer = widgetDropPointerInContainer(
+            private fun resolvePlan(
+                payload: WidgetDragPayload,
+                pointer: Offset
+            ): WidgetDropPlan? = computeWidgetDropPlan(
+                widgets = interactionState.widgets,
+                rows = rowsState.value,
+                visibleRows = rowBoundsState.value(),
+                draggedWidgetId = payload.widgetId,
+                pointerX = pointer.x,
+                pointerY = pointer.y,
+                spacingPx = spacingState.value,
+                density = densityState.value,
+                availableWidthDp = availableWidthState.value
+            )
+
+            private fun updateDropIndicator(event: DragAndDropEvent, payload: WidgetDragPayload) {
+                val pointer = widgetDropPointerInContainer(
                     event,
                     containerCoordinatesState.value
                 )
+                interactionState.dragPointerInContainer = pointer
+                interactionState.dropIndicatorLineY = resolvePlan(payload, pointer)?.rowLineY
+            }
+
+            override fun onStarted(event: DragAndDropEvent) {
+                val payload = event.toAndroidDragEvent().localState as? WidgetDragPayload ?: return
+                interactionState.activeDragWidgetId = payload.widgetId
+                updateDropIndicator(event, payload)
             }
 
             override fun onEntered(event: DragAndDropEvent) {
@@ -786,14 +881,12 @@ private fun rememberWidgetDropTarget(
                 if (interactionState.activeDragWidgetId == null) {
                     interactionState.activeDragWidgetId = payload.widgetId
                 }
-                interactionState.dragPointerInContainer = widgetDropPointerInContainer(
-                    event,
-                    containerCoordinatesState.value
-                )
+                updateDropIndicator(event, payload)
             }
 
             override fun onExited(event: DragAndDropEvent) {
                 interactionState.dragPointerInContainer = null
+                interactionState.dropIndicatorLineY = null
             }
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
@@ -804,17 +897,8 @@ private fun rememberWidgetDropTarget(
                     containerCoordinatesState.value
                 )
                 interactionState.dragPointerInContainer = pointer
-                val updated = computeDropReorderedWidgets(
-                    widgets = interactionState.widgets,
-                    rows = rowsState.value,
-                    visibleRows = rowBoundsState.value(),
-                    draggedWidgetId = payload.widgetId,
-                    pointerX = pointer.x,
-                    pointerY = pointer.y,
-                    spacingPx = spacingState.value,
-                    density = densityState.value,
-                    availableWidthDp = availableWidthState.value
-                ) ?: interactionState.widgets.toList()
+                val plan = resolvePlan(payload, pointer)
+                val updated = plan?.reorderedWidgets ?: interactionState.widgets.toList()
                 interactionState.clearActiveDrag()
                 interactionState.widgets = updated
                 onReorderState.value(updated)
@@ -1330,6 +1414,25 @@ fun WidgetsPage(
                     }
                 }
             }
+        }
+
+        val dropLineY = interactionState.dropIndicatorLineY
+        if (interactionState.activeDragWidgetId != null && dropLineY != null) {
+            val lineOffsetY = with(density) {
+                (dropLineY - WIDGET_RESIZE_OUTLINE_WIDTH.toPx() / 2f).toDp()
+            }.coerceIn(0.dp, maxHeight - WIDGET_RESIZE_OUTLINE_WIDTH)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(y = lineOffsetY)
+                    .padding(start = horizontalPadding, end = horizontalPadding)
+                    .fillMaxWidth()
+                    .height(WIDGET_RESIZE_OUTLINE_WIDTH)
+                    .clip(RoundedCornerShape(WIDGET_RESIZE_OUTLINE_WIDTH / 2))
+                    .background(Color.White)
+                    .zIndex(18f)
+                    .testTag("widget_drop_indicator")
+            )
         }
 
         if (activeEditWidgetId != null && interactionState.activeDragWidgetId == null) {
