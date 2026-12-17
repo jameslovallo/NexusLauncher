@@ -495,11 +495,27 @@ private fun computeDropReorderedWidgets(
             pointerY >= bounds.offsetY &&
             pointerY <= bounds.offsetY + bounds.height
     }
+    val verticalEdgeFraction = 0.3f
+    val targetRelativeY = targetRowBounds?.let { bounds ->
+        if (bounds.height > 0f) (pointerY - bounds.offsetY) / bounds.height else 0.5f
+    }
+    val dropAboveTargetRow = targetRowBounds != null && targetRelativeY != null &&
+        targetRelativeY < verticalEdgeFraction
+    val dropBelowTargetRow = targetRowBounds != null && targetRelativeY != null &&
+        targetRelativeY > 1f - verticalEdgeFraction
 
     val anchorWidgetId: Int
     val insertAfter: Boolean
     val fittedWidths = mutableMapOf<Int, Int>()
-    if (targetRowBounds != null) {
+    if (targetRowBounds != null && (dropAboveTargetRow || dropBelowTargetRow)) {
+        val targetRow = rows[targetRowBounds.index]
+        anchorWidgetId = if (dropAboveTargetRow) {
+            targetRow.entries.first().widget.appWidgetId
+        } else {
+            targetRow.entries.last().widget.appWidgetId
+        }
+        insertAfter = dropBelowTargetRow
+    } else if (targetRowBounds != null) {
         val targetRow = rows[targetRowBounds.index]
         val targetEntries = targetRow.entries
         val draggedEntry = draggedRow.entries[draggedEntryIndex]
@@ -633,7 +649,10 @@ private fun computeDropReorderedWidgets(
                 targetEntries.first().widget.appWidgetId
             }
         }
-    } else if (draggedRow.entries.size > 1) {
+    } else if (draggedRow.entries.size > 1 &&
+        pointerY >= draggedRowBounds.offsetY &&
+        pointerY <= draggedRowBounds.offsetY + draggedRowBounds.height
+    ) {
         val widthsPx = draggedRow.entries.map { it.displayWidthDp.value * density }
         val localX = pointerX - draggedRowBounds.offsetX
         var left = 0f
@@ -666,7 +685,21 @@ private fun computeDropReorderedWidgets(
         anchorWidgetId = target.widget.appWidgetId
         insertAfter = localX >= targetCenterX
     } else {
-        return null
+        val otherRowBounds = visibleRows
+            .filter { it.index != draggedRowIndex && it.index in rows.indices }
+            .sortedBy { it.index }
+        if (otherRowBounds.isEmpty()) return null
+        val nextRow = otherRowBounds.firstOrNull { bounds ->
+            pointerY < bounds.offsetY + bounds.height / 2f
+        }
+        if (nextRow != null) {
+            anchorWidgetId = rows[nextRow.index].entries.first().widget.appWidgetId
+            insertAfter = false
+        } else {
+            val previousRow = otherRowBounds.last()
+            anchorWidgetId = rows[previousRow.index].entries.last().widget.appWidgetId
+            insertAfter = true
+        }
     }
 
     val mutable = widgets.toMutableList()
