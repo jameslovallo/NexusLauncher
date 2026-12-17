@@ -1318,18 +1318,20 @@ fun DashboardScreen(
                                                                             scope.launch {
                                                                                 if (usesAppsGrid) {
                                                                                     appsGridState.scrollToItem(
-                                                                                        index + 1,
+                                                                                        index + 2,
                                                                                         letterRailScrollOffset(
                                                                                             appsGridState.layoutInfo.viewportSize.height,
-                                                                                            letterRailBottomGapPx
+                                                                                            letterRailBottomGapPx,
+                                                                                            appsGridState.layoutInfo.beforeContentPadding
                                                                                         )
                                                                                     )
                                                                                 } else {
                                                                                     appsListState.scrollToItem(
-                                                                                        index + 1,
+                                                                                        index + 2,
                                                                                         letterRailScrollOffset(
                                                                                             appsListState.layoutInfo.viewportSize.height,
-                                                                                            letterRailBottomGapPx
+                                                                                            letterRailBottomGapPx,
+                                                                                            appsListState.layoutInfo.beforeContentPadding
                                                                                         )
                                                                                     )
                                                                                 }
@@ -2374,8 +2376,14 @@ internal sealed interface AppListEntry {
 // Android's layout convention is 160dp per inch.
 internal const val LETTER_RAIL_BOTTOM_GAP_DP = 4 * 160
 
-internal fun letterRailScrollOffset(viewportHeightPx: Int, bottomGapPx: Int): Int =
-    -(viewportHeightPx - bottomGapPx).coerceAtLeast(0)
+// The scroll offset is relative to the content start, which sits below the list's top
+// content padding. Subtract that padding so the target row lands at the same absolute
+// screen position as the resting first row.
+internal fun letterRailScrollOffset(
+    viewportHeightPx: Int,
+    bottomGapPx: Int,
+    beforeContentPaddingPx: Int = 0
+): Int = -((viewportHeightPx - bottomGapPx - beforeContentPaddingPx).coerceAtLeast(0))
 
 /** Flatten the sorted app list into letter/folder headers and rows. */
 internal fun buildAppListEntries(apps: List<GameItem>): List<AppListEntry> {
@@ -2470,6 +2478,9 @@ internal fun AppsAlphabeticalList(
     fun requesterForId(id: String): FocusRequester =
         itemFocusRequester?.invoke(id) ?: fallbackRequesters.requesterFor(id)
     val drawerScope = rememberCoroutineScope()
+    // The 4-inch line aligns the top of the first app row, not the section header above it,
+    // so measure the header once and lift the rail spacer by its height.
+    var letterHeaderHeightPx by remember { mutableIntStateOf(0) }
 
     val letters = remember(entries) {
         entries.filterIsInstance<AppListEntry.Letter>().map { it.letter }
@@ -2540,7 +2551,8 @@ internal fun AppsAlphabeticalList(
             letters.isNotEmpty() &&
             (!isLandscape || effectiveHeight >= minRailHeight)
         val railTopPadding = if (railVisible) {
-            (effectiveHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp).coerceAtLeast(0.dp)
+            val letterHeaderHeight = with(LocalDensity.current) { letterHeaderHeightPx.toDp() }
+            (effectiveHeight - LETTER_RAIL_BOTTOM_GAP_DP.dp - letterHeaderHeight).coerceAtLeast(0.dp)
         } else {
             0.dp
         }
@@ -2619,7 +2631,10 @@ internal fun AppsAlphabeticalList(
                             }
                         ) { entry ->
                             when (entry) {
-                                is AppListEntry.Letter -> AppLetterHeader(letter = entry.letter)
+                                is AppListEntry.Letter -> AppLetterHeader(
+                                    letter = entry.letter,
+                                    modifier = Modifier.onSizeChanged { letterHeaderHeightPx = it.height }
+                                )
                                 is AppListEntry.App -> {
                                     val app = entry.item
                                     val handleClick = remember(app, onAppClick) { { onAppClick(app) } }
@@ -2739,7 +2754,10 @@ internal fun AppsAlphabeticalList(
                             }
                         ) { entry ->
                             when (entry) {
-                                is AppListEntry.Letter -> AppLetterHeader(letter = entry.letter)
+                                is AppListEntry.Letter -> AppLetterHeader(
+                                    letter = entry.letter,
+                                    modifier = Modifier.onSizeChanged { letterHeaderHeightPx = it.height }
+                                )
                                 is AppListEntry.App -> {
                                     val app = entry.item
                                     val handleClick = remember(app, onAppClick) { { onAppClick(app) } }
@@ -2845,7 +2863,10 @@ internal fun AppsAlphabeticalList(
                         }
                     ) { entry ->
                         when (entry) {
-                            is AppListEntry.Letter -> AppLetterHeader(letter = entry.letter)
+                            is AppListEntry.Letter -> AppLetterHeader(
+                                letter = entry.letter,
+                                modifier = Modifier.onSizeChanged { letterHeaderHeightPx = it.height }
+                            )
                             is AppListEntry.App -> {
                                 val app = entry.item
                                 val handleClick = remember(app, onAppClick) { { onAppClick(app) } }
@@ -2939,7 +2960,10 @@ internal fun AppsAlphabeticalList(
                         }
                     ) { entry ->
                         when (entry) {
-                            is AppListEntry.Letter -> AppLetterHeader(letter = entry.letter)
+                            is AppListEntry.Letter -> AppLetterHeader(
+                                letter = entry.letter,
+                                modifier = Modifier.onSizeChanged { letterHeaderHeightPx = it.height }
+                            )
                             is AppListEntry.App -> {
                                 val app = entry.item
                                 val handleClick = remember(app, onAppClick) { { onAppClick(app) } }
@@ -3121,9 +3145,12 @@ private fun PrefetchAppIcons(
 }
 
 @Composable
-private fun AppLetterHeader(letter: String) {
+private fun AppLetterHeader(
+    letter: String,
+    modifier: Modifier = Modifier
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 6.dp, top = 12.dp, bottom = 4.dp)
             .testTag("app_letter_header_$letter"),

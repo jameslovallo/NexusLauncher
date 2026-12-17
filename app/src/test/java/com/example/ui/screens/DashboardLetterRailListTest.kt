@@ -9,6 +9,7 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.up
@@ -20,6 +21,8 @@ import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -95,16 +98,46 @@ class DashboardLetterRailListTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("app_row_app_A_1").assertIsDisplayed()
-        composeRule.onNodeWithTag("alphabet_rail_letter_M").assertIsDisplayed()
-        composeRule.onNodeWithTag("alphabet_rail_letter_M").performTouchInput {
+        composeRule.onNodeWithTag("alphabet_rail_letter_D").assertIsDisplayed()
+        val density = composeRule.activity.resources.displayMetrics.density
+        val expectedRowNodeTop =
+            composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom -
+                LETTER_RAIL_BOTTOM_GAP_DP * density
+        assertEquals(
+            "First app row should start 4 inches from the bottom",
+            expectedRowNodeTop,
+            composeRule.onNodeWithTag("app_row_app_A_1").fetchSemanticsNode().boundsInRoot.top,
+            4f
+        )
+        composeRule.onNodeWithTag("alphabet_rail_letter_D").performTouchInput {
             down(center)
             up()
         }
         composeRule.waitForIdle()
 
-        // The M section is now on screen and the top of the alphabet is off-screen above.
-        composeRule.onNodeWithTag("app_letter_header_M").assertIsDisplayed()
-        composeRule.onNodeWithTag("app_row_app_M_1").assertIsDisplayed()
+        // The D section is now on screen and the top of the alphabet is off-screen above.
+        composeRule.onNodeWithTag("app_letter_header_D").assertIsDisplayed()
+        composeRule.onNodeWithTag("app_row_app_D_1").assertIsDisplayed()
+        assertEquals(
+            "Tapped section's first row should snap to the 4-inch line",
+            expectedRowNodeTop,
+            composeRule.onNodeWithTag("app_row_app_D_1").fetchSemanticsNode().boundsInRoot.top,
+            4f
+        )
         composeRule.onNodeWithTag("app_row_app_A_1").assertIsNotDisplayed()
+
+        // Late sections do not have enough content below them to reach the line, so they
+        // must be left lower rather than padded into place.
+        composeRule.onNodeWithTag("alphabet_rail_letter_M").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("app_row_app_M_1").assertIsDisplayed()
+        assertTrue(
+            "Late sections should sit lower than the 4-inch line",
+            composeRule.onNodeWithTag("app_row_app_M_1")
+                .fetchSemanticsNode().boundsInRoot.top > expectedRowNodeTop + 4f
+        )
     }
 }
