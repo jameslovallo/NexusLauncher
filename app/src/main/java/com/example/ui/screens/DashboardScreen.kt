@@ -999,8 +999,8 @@ fun DashboardScreen(
                                         focusEnabled = widgetsCanFocus,
                                         firstItemFocusRequester = widgetsFirstFocusRequester,
                                         onAddWidgetClick = { viewModel.openWidgetPicker() },
-                                        onResizeWidget = { appWidgetId, heightDp ->
-                                            viewModel.updatePlacedWidgetHeight(appWidgetId, heightDp)
+                                        onResizeWidget = { appWidgetId, widthDp, heightDp ->
+                                            viewModel.updatePlacedWidgetSize(appWidgetId, widthDp, heightDp)
                                         },
                                         onReorderWidgets = { reordered ->
                                             viewModel.reorderPlacedWidgets(reordered)

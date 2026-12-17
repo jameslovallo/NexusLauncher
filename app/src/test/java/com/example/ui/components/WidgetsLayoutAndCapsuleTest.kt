@@ -32,15 +32,18 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.service.PlacedWidget
-import com.example.data.service.WIDGET_VERTICAL_RESIZE_SNAP_DP
+import com.example.data.service.WIDGET_RESIZE_GRID_DP
+import com.example.data.service.WIDGET_RESIZE_SNAP_DP
 import com.example.data.service.WidgetCapabilities
 import com.example.data.service.WidgetStore
+import com.example.data.service.canResizeWidgetHorizontally
 import com.example.data.service.canResizeWidgetVertically
 import com.example.data.service.resolveMasonryColumnWidth
 import com.example.data.service.resolveMasonryWidgetSize
 import com.example.data.service.resolvePhoneWidgetSize
 import com.example.data.service.resolveResponsiveWidgetGridColumns
-import com.example.data.service.snapWidgetHeightToStepDp
+import com.example.data.service.resolveWidgetHorizontalResizeRange
+import com.example.data.service.snapWidgetSizeToStepDp
 import com.example.ui.viewmodel.MainLibraryTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,7 +184,7 @@ class WidgetsLayoutAndCapsuleTest {
         val tile3W = tile103.right.value - tile103.left.value
         assertTrue("Expected three masonry columns across the large screen", tile1W > 380f)
         assertEquals(tile1W, tile2W, 1f)
-        assertEquals(tile1W, tile3W, 1f)
+        assertEquals(260f, tile3W, 1f)
         assertEquals(180f, tile1H, 1f)
         assertEquals(140f, tile2H, 1f)
         assertEquals(120f, tile3H, 1f)
@@ -340,27 +343,37 @@ class WidgetsLayoutAndCapsuleTest {
     }
 
     @Test
-    fun `widget store persists customHeightDp and vertical resize snaps to 8dp steps within bounds`() {
+    fun `widget store persists resize dimensions and resize snaps to 4dp grid in 1cm steps`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("widget_store_resize_test", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
         val store = WidgetStore(prefs)
 
         val saved = listOf(
-            PlacedWidget(11, "com.a", "ClsA", "Calendar", customHeightDp = 280),
-            PlacedWidget(12, "com.b", "ClsB", "Clock", customHeightDp = null)
+            PlacedWidget(11, "com.a", "ClsA", "Calendar", customWidthDp = 312, customHeightDp = 280),
+            PlacedWidget(12, "com.b", "ClsB", "Clock", customWidthDp = null, customHeightDp = null)
         )
         store.saveWidgets(saved)
         val loaded = store.loadWidgets()
         assertEquals(2, loaded.size)
+        assertEquals(312, loaded[0].customWidthDp)
         assertEquals(280, loaded[0].customHeightDp)
+        assertEquals(null, loaded[1].customWidthDp)
         assertEquals(null, loaded[1].customHeightDp)
 
-        assertEquals(8, WIDGET_VERTICAL_RESIZE_SNAP_DP)
-        assertEquals(160, snapWidgetHeightToStepDp(163.5f, 80.dp..400.dp))
-        assertEquals(168, snapWidgetHeightToStepDp(164.5f, 80.dp..400.dp))
-        assertEquals(80, snapWidgetHeightToStepDp(40f, 80.dp..400.dp))
-        assertEquals(400, snapWidgetHeightToStepDp(520f, 80.dp..400.dp))
+        assertEquals(4, WIDGET_RESIZE_GRID_DP)
+        assertEquals(64, WIDGET_RESIZE_SNAP_DP)
+        val range = 80.dp..400.dp
+        assertEquals(160, snapWidgetSizeToStepDp(163.5f, range, anchorDp = 160f))
+        assertEquals(160, snapWidgetSizeToStepDp(191f, range, anchorDp = 160f))
+        assertEquals(224, snapWidgetSizeToStepDp(193f, range, anchorDp = 160f))
+        assertEquals(224, snapWidgetSizeToStepDp(230f, range, anchorDp = 160f))
+        assertEquals(80, snapWidgetSizeToStepDp(40f, range, anchorDp = 160f))
+        assertEquals(400, snapWidgetSizeToStepDp(520f, range, anchorDp = 160f))
+        for (raw in 80..400 step 7) {
+            val snapped = snapWidgetSizeToStepDp(raw.toFloat(), 72.dp..640.dp, anchorDp = 160f)
+            assertEquals(0, snapped % WIDGET_RESIZE_GRID_DP)
+        }
 
         val vertCaps = WidgetCapabilities(
             minWidthDp = 200.dp,
@@ -370,9 +383,15 @@ class WidgetsLayoutAndCapsuleTest {
             resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
         )
         assertTrue(canResizeWidgetVertically(vertCaps))
+        assertTrue(canResizeWidgetHorizontally(vertCaps))
         assertEquals(320f, resolvePhoneWidgetSize(vertCaps, 380.dp, customHeightDp = 500).targetHeightDp.value, 0.5f)
         assertEquals(100f, resolvePhoneWidgetSize(vertCaps, 380.dp, customHeightDp = 40).targetHeightDp.value, 0.5f)
         assertEquals(220f, resolvePhoneWidgetSize(vertCaps, 380.dp, customHeightDp = 220).targetHeightDp.value, 0.5f)
+        val resizedWidth = resolvePhoneWidgetSize(vertCaps, 380.dp, customWidthDp = 256)
+        assertEquals(256f, resizedWidth.targetWidthDp.value, 0.5f)
+        assertFalse(resizedWidth.coversFullContainer)
+        assertEquals(200f, resolveWidgetHorizontalResizeRange(vertCaps, 380.dp).start.value, 0.5f)
+        assertEquals(380f, resolveWidgetHorizontalResizeRange(vertCaps, 380.dp).endInclusive.value, 0.5f)
 
         val horizOnlyCaps = WidgetCapabilities(
             minWidthDp = 200.dp,
@@ -380,23 +399,31 @@ class WidgetsLayoutAndCapsuleTest {
             resizeMode = AppWidgetProviderInfo.RESIZE_HORIZONTAL
         )
         assertFalse(canResizeWidgetVertically(horizOnlyCaps))
+        assertTrue(canResizeWidgetHorizontally(horizOnlyCaps))
         assertEquals(140f, resolvePhoneWidgetSize(horizOnlyCaps, 380.dp, customHeightDp = 300).targetHeightDp.value, 0.5f)
     }
 
     @Test
-    fun `bottom corner hit testing matches only bottom corners and leaves center for drag reorder`() {
-        val size = IntSize(600, 300)
-        val cornerPx = 100f
-        assertTrue(isWidgetBottomCornerTouch(Offset(580f, 280f), size, cornerPx))
-        assertTrue(isWidgetBottomCornerTouch(Offset(20f, 280f), size, cornerPx))
-        assertFalse(isWidgetBottomCornerTouch(Offset(300f, 280f), size, cornerPx))
-        assertFalse(isWidgetBottomCornerTouch(Offset(580f, 150f), size, cornerPx))
-        assertFalse(isWidgetBottomCornerTouch(Offset(300f, 150f), size, cornerPx))
+    fun `horizontal resize range respects provider bounds and container width`() {
+        val caps = WidgetCapabilities(
+            minWidthDp = 180.dp,
+            minHeightDp = 120.dp,
+            minResizeWidthDp = 220.dp,
+            maxResizeWidthDp = 300.dp,
+            resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+        )
+        val range = resolveWidgetHorizontalResizeRange(caps, 380.dp)
+        assertEquals(220f, range.start.value, 0.5f)
+        assertEquals(300f, range.endInclusive.value, 0.5f)
+
+        val narrowContainer = resolveWidgetHorizontalResizeRange(caps, 200.dp)
+        assertEquals(200f, narrowContainer.start.value, 0.5f)
+        assertEquals(200f, narrowContainer.endInclusive.value, 0.5f)
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-    fun `holding bottom corner for 2 seconds resizes widget in 8dp steps while shorter hold does not`() {
+    fun `short hold opens context menu and resize shows white outline with edge handles that snap height`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(
                 minWidthDp = 250.dp,
@@ -417,9 +444,13 @@ class WidgetsLayoutAndCapsuleTest {
                     widgets = widgets,
                     showFocusEffects = false,
                     onAddWidgetClick = {},
-                    onResizeWidget = { id, heightDp ->
+                    onResizeWidget = { id, widthDp, heightDp ->
                         widgets = widgets.map {
-                            if (it.appWidgetId == id) it.copy(customHeightDp = heightDp) else it
+                            if (it.appWidgetId == id) {
+                                it.copy(customWidthDp = widthDp, customHeightDp = heightDp)
+                            } else {
+                                it
+                            }
                         }
                     },
                     onWidgetGestureActiveChange = { gestureActive = it },
@@ -434,44 +465,92 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
 
-        // Holding for 1 second (< 2000ms) and dragging must NOT enter resize mode.
+        // A short hold opens the widget menu without waiting for the old 2 second delay.
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
-            val corner = Offset(width - 20f, height - 20f)
-            down(corner)
-            advanceEventTime(1000L)
-            moveTo(corner + Offset(0f, 100f))
+            down(center)
+        }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_resize_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_action_remove_101").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("widget_action_resize_101").performClick()
+        composeRule.waitForIdle()
+        assertTrue(gestureActive)
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_outline_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_handle_top_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_handle_bottom_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_handle_start_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_handle_end_101").assertIsDisplayed()
+
+        // Dragging the bottom handle by ~80dp crosses one 64dp snap step: 160 -> 224dp.
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        composeRule.onNodeWithTag("widget_resize_handle_bottom_101").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 80f * density))
+            advanceEventTime(32L)
             up()
         }
         composeRule.waitForIdle()
-        assertEquals(160, widgets.first().customHeightDp)
-        assertFalse(gestureActive)
-        composeRule.onNodeWithTag("widget_resize_badge_101").assertDoesNotExist()
-
-        // Holding bottom corner for 2 seconds activates 8dp-snapped vertical resize.
-        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
-        val deltaPx = 59f * density // ~59dp -> 160 + 59 = 219dp -> snaps to 216dp (27 * 8dp)
-        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
-            val corner = Offset(width - 20f, height - 20f)
-            down(corner)
-            advanceEventTime(WIDGET_HOLD_DELAY_MS + 80L)
-            moveBy(Offset(0f, deltaPx))
-        }
-        composeRule.waitForIdle()
-        assertTrue(gestureActive)
-        composeRule.onNodeWithTag("widget_resize_badge_101").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
-        composeRule.waitForIdle()
-        assertFalse(gestureActive)
-        assertEquals(216, widgets.first().customHeightDp)
-        composeRule.onNodeWithTag("widget_resize_badge_101").assertDoesNotExist()
+        assertEquals(224, widgets.first().customHeightDp)
+        assertEquals(null, widgets.first().customWidthDp)
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
         val resizedBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
-        assertEquals(216f, resizedBounds.bottom.value - resizedBounds.top.value, 2f)
+        assertEquals(224f, resizedBounds.bottom.value - resizedBounds.top.value, 2f)
+
+        // Tapping the widget finishes resize mode.
+        composeRule.onNodeWithTag("widget_resize_overlay_101").performClick()
+        composeRule.waitForIdle()
+        assertFalse(gestureActive)
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
-    fun `holding outside bottom corner for 2 seconds allows drag reorder and quick swipe aborts cleanly`() {
+    fun `remove from widget context menu deletes immediately without confirmation`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp)
+        )
+        var removed: PlacedWidget? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = listOf(PlacedWidget(101, "com.example.w1", "WidgetOne", "Tasks")),
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onRemoveWidget = { removed = it },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            down(center)
+        }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_remove_101").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(101, removed?.appWidgetId)
+        composeRule.onNodeWithTag("widget_context_menu_101").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `move action enables drag reorder while quick swipe does not open the menu`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp),
             102 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp)
@@ -505,7 +584,7 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
 
-        // Horizontal swipe must abort cleanly without entering drag/remove mode or opening any menu.
+        // Quick swipe must not open the widget menu or start moving.
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
             down(center)
             advanceEventTime(40L)
@@ -514,8 +593,20 @@ class WidgetsLayoutAndCapsuleTest {
             up()
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_drag_remove_zone").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_action_move_101").assertDoesNotExist()
         assertEquals(listOf(101, 102), widgets.map { it.appWidgetId })
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            down(center)
+        }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_move_101").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_move_hint").assertIsDisplayed()
 
         val item1Bounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
         val item2Bounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
@@ -523,15 +614,8 @@ class WidgetsLayoutAndCapsuleTest {
         val swapDistancePx = ((item2Bounds.top.value + item2Bounds.bottom.value) / 2f -
             (item1Bounds.top.value + item1Bounds.bottom.value) / 2f) * density
 
-        // Hold center stationary for 2 seconds, drag down over second widget, and release to swap order.
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
             down(center)
-        }
-        composeRule.mainClock.advanceTimeBy(WIDGET_HOLD_DELAY_MS + 80L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_drag_remove_zone").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
             moveBy(Offset(0f, swapDistancePx + 10f))
             advanceEventTime(32L)
             up()
@@ -539,7 +623,7 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf(102, 101), reorderedResult?.map { it.appWidgetId })
-        composeRule.onNodeWithTag("widget_drag_remove_zone").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
     }
 
     @Test

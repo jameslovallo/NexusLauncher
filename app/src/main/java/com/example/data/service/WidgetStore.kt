@@ -17,6 +17,7 @@ data class PlacedWidget(
     val providerPackage: String,
     val providerClass: String,
     val label: String,
+    val customWidthDp: Int? = null,
     val customHeightDp: Int? = null
 )
 
@@ -72,17 +73,35 @@ data class WidgetSizingSpec(
  */
 val PIXEL_8_WIDGET_BASE_WIDTH = 390.dp
 val WIDGET_GRID_SPACING = 16.dp
-const val WIDGET_VERTICAL_RESIZE_SNAP_DP = 8
 
-fun snapWidgetHeightToStepDp(
-    rawHeightDp: Float,
+/** Resized widget sizes stay on a 4dp grid. */
+const val WIDGET_RESIZE_GRID_DP = 4
+
+/**
+ * One touch-friendly resize step. 64dp is ~1.02 cm on screen (1 inch = 160dp,
+ * so 1 cm = 63dp) and stays aligned to the 4dp grid.
+ */
+const val WIDGET_RESIZE_SNAP_DP = 64
+
+/**
+ * Snaps a resized dimension to [WIDGET_RESIZE_SNAP_DP] increments relative to the
+ * dimension at the start of the drag, so the widget does not jump when resizing starts.
+ * Every step is a multiple of [WIDGET_RESIZE_GRID_DP].
+ */
+fun snapWidgetSizeToStepDp(
+    rawSizeDp: Float,
     range: ClosedRange<Dp>,
-    stepDp: Int = WIDGET_VERTICAL_RESIZE_SNAP_DP
+    anchorDp: Float,
+    stepDp: Int = WIDGET_RESIZE_SNAP_DP,
+    gridDp: Int = WIDGET_RESIZE_GRID_DP
 ): Int {
-    val safeStep = stepDp.coerceAtLeast(1)
+    val safeGrid = gridDp.coerceAtLeast(1)
+    val safeStep = (stepDp / safeGrid).coerceAtLeast(1) * safeGrid
+    val anchor = (anchorDp / safeGrid).roundToInt() * safeGrid
+    val steps = ((rawSizeDp - anchor) / safeStep).roundToInt()
+    val snapped = anchor + steps * safeStep
     val minDp = range.start.value.roundToInt()
     val maxDp = range.endInclusive.value.roundToInt().coerceAtLeast(minDp)
-    val snapped = (rawHeightDp / safeStep).roundToInt() * safeStep
     return snapped.coerceIn(minDp, maxDp)
 }
 
@@ -134,18 +153,24 @@ fun resolveMasonryColumnWidth(
 fun resolveMasonryWidgetSize(
     capabilities: WidgetCapabilities?,
     columnWidthDp: Dp,
-    customHeightDp: Int? = null
+    customHeightDp: Int? = null,
+    customWidthDp: Int? = null
 ): WidgetSizingSpec {
     if (capabilities == null) {
+        val width = if (customWidthDp != null && customWidthDp > 0) {
+            customWidthDp.dp.coerceIn(minOf(72.dp, columnWidthDp), columnWidthDp)
+        } else {
+            columnWidthDp
+        }
         val height = if (customHeightDp != null && customHeightDp > 0) {
             customHeightDp.dp.coerceIn(minOf(72.dp, columnWidthDp), 640.dp)
         } else {
             160.dp
         }
         return WidgetSizingSpec(
-            targetWidthDp = columnWidthDp,
+            targetWidthDp = width,
             targetHeightDp = height,
-            coversFullContainer = true
+            coversFullContainer = width >= columnWidthDp - 0.5.dp
         )
     }
 
@@ -159,11 +184,21 @@ fun resolveMasonryWidgetSize(
             capabilities.minWidthDp >= columnWidthDp ||
             naturalW >= columnWidthDp
 
-    val targetW = when {
+    val defaultWidth = when {
         maxW > 0.dp && maxW < columnWidthDp -> maxW.coerceAtMost(columnWidthDp)
         canFillWidth -> columnWidthDp
         else -> minOf(naturalW, columnWidthDp)
     }.coerceIn(minOf(72.dp, columnWidthDp), columnWidthDp)
+    val targetW = if (
+        customWidthDp != null &&
+        customWidthDp > 0 &&
+        canResizeWidgetHorizontally(capabilities)
+    ) {
+        val range = resolveWidgetHorizontalResizeRange(capabilities, columnWidthDp)
+        customWidthDp.dp.coerceIn(range.start, range.endInclusive)
+    } else {
+        defaultWidth
+    }
 
     val defaultHeight = if (
         capabilities.maxResizeHeightDp > 0.dp &&
@@ -219,6 +254,44 @@ fun canResizeWidgetVertically(capabilities: WidgetCapabilities?): Boolean {
 }
 
 /**
+ * Returns true if the widget supports horizontal resizing according to its provider flags.
+ */
+fun canResizeWidgetHorizontally(capabilities: WidgetCapabilities?): Boolean {
+    if (capabilities == null) return true
+    return (capabilities.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
+}
+
+fun canResizeWidget(capabilities: WidgetCapabilities?): Boolean =
+    canResizeWidgetHorizontally(capabilities) || canResizeWidgetVertically(capabilities)
+
+/**
+ * Resolves the allowed horizontal resize range in dp for a widget inside [containerWidthDp].
+ */
+fun resolveWidgetHorizontalResizeRange(
+    capabilities: WidgetCapabilities?,
+    containerWidthDp: Dp
+): ClosedRange<Dp> {
+    val safeContainer = containerWidthDp.coerceAtLeast(72.dp)
+    val minW = when {
+        capabilities != null && capabilities.minResizeWidthDp > 0.dp ->
+            maxOf(capabilities.minResizeWidthDp, 72.dp)
+        capabilities != null && capabilities.minWidthDp > 0.dp ->
+            maxOf(capabilities.minWidthDp, 72.dp)
+        else -> 72.dp
+    }.coerceAtMost(safeContainer)
+    val maxW = if (
+        capabilities != null &&
+        capabilities.maxResizeWidthDp > 0.dp &&
+        capabilities.maxResizeWidthDp >= minW
+    ) {
+        minOf(capabilities.maxResizeWidthDp, safeContainer)
+    } else {
+        safeContainer
+    }
+    return minW..maxOf(minW, maxW)
+}
+
+/**
  * Resolves the allowed vertical resize range in dp for a widget.
  */
 fun resolveWidgetVerticalResizeRange(
@@ -251,18 +324,24 @@ fun resolveWidgetVerticalResizeRange(
 fun resolvePhoneWidgetSize(
     capabilities: WidgetCapabilities?,
     availableWidthDp: Dp,
-    customHeightDp: Int? = null
+    customHeightDp: Int? = null,
+    customWidthDp: Int? = null
 ): WidgetSizingSpec {
     if (capabilities == null) {
+        val width = if (customWidthDp != null && customWidthDp > 0) {
+            customWidthDp.dp.coerceIn(72.dp, availableWidthDp)
+        } else {
+            availableWidthDp
+        }
         val height = if (customHeightDp != null && customHeightDp > 0) {
             customHeightDp.dp.coerceIn(72.dp, 640.dp)
         } else {
             160.dp
         }
         return WidgetSizingSpec(
-            targetWidthDp = availableWidthDp,
+            targetWidthDp = width,
             targetHeightDp = height,
-            coversFullContainer = true
+            coversFullContainer = width >= availableWidthDp - 1.dp
         )
     }
     val naturalHeight = naturalWidgetHeightDp(capabilities)
@@ -289,13 +368,23 @@ fun resolvePhoneWidgetSize(
         (capabilities.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0 ||
             capabilities.minWidthDp >= availableWidthDp ||
             naturalWidgetWidthDp(capabilities) >= availableWidthDp
-    val width = when {
+    val defaultWidth = when {
         maxW > 0.dp && maxW < availableWidthDp -> maxOf(maxW, minOf(naturalWidgetWidthDp(capabilities), availableWidthDp))
         canSpanFullWidth -> availableWidthDp
         else -> minOf(naturalWidgetWidthDp(capabilities), availableWidthDp)
+    }.coerceIn(72.dp, availableWidthDp)
+    val width = if (
+        customWidthDp != null &&
+        customWidthDp > 0 &&
+        canResizeWidgetHorizontally(capabilities)
+    ) {
+        val range = resolveWidgetHorizontalResizeRange(capabilities, availableWidthDp)
+        customWidthDp.dp.coerceIn(range.start, range.endInclusive)
+    } else {
+        defaultWidth
     }
     return WidgetSizingSpec(
-        targetWidthDp = width.coerceIn(72.dp, availableWidthDp),
+        targetWidthDp = width,
         targetHeightDp = resolvedHeight,
         coversFullContainer = width >= availableWidthDp - 1.dp
     )
@@ -309,18 +398,24 @@ fun resolvePhoneWidgetSize(
 fun resolveGridSquareWidgetSize(
     capabilities: WidgetCapabilities?,
     cellSizeDp: Dp,
-    customHeightDp: Int? = null
+    customHeightDp: Int? = null,
+    customWidthDp: Int? = null
 ): WidgetSizingSpec {
     if (capabilities == null) {
+        val targetW = if (customWidthDp != null && customWidthDp > 0) {
+            customWidthDp.dp.coerceIn(minOf(72.dp, cellSizeDp), cellSizeDp)
+        } else {
+            cellSizeDp
+        }
         val targetH = if (customHeightDp != null && customHeightDp > 0) {
             customHeightDp.dp.coerceIn(minOf(72.dp, cellSizeDp), cellSizeDp)
         } else {
             cellSizeDp
         }
         return WidgetSizingSpec(
-            targetWidthDp = cellSizeDp,
+            targetWidthDp = targetW,
             targetHeightDp = targetH,
-            coversFullContainer = targetH >= cellSizeDp - 0.5.dp
+            coversFullContainer = targetW >= cellSizeDp - 0.5.dp && targetH >= cellSizeDp - 0.5.dp
         )
     }
 
@@ -339,7 +434,7 @@ fun resolveGridSquareWidgetSize(
     val canFillWidth = (allowsHorizontalResize || naturalW >= cellSizeDp) && fitsMinResizeW && fitsMaxResizeW
     val canFillHeight = (allowsVerticalResize || naturalH >= cellSizeDp) && fitsMinResizeH && fitsMaxResizeH
 
-    val targetW = if (canFillWidth) {
+    val defaultW = if (canFillWidth) {
         cellSizeDp
     } else {
         val candidate = if (allowsHorizontalResize && capabilities.maxResizeWidthDp > 0.dp) {
@@ -348,6 +443,12 @@ fun resolveGridSquareWidgetSize(
             naturalW
         }
         candidate.coerceIn(minOf(72.dp, cellSizeDp), cellSizeDp)
+    }
+    val targetW = if (customWidthDp != null && customWidthDp > 0 && allowsHorizontalResize) {
+        val range = resolveWidgetHorizontalResizeRange(capabilities, cellSizeDp)
+        customWidthDp.dp.coerceIn(range.start, range.endInclusive)
+    } else {
+        defaultW
     }
 
     val defaultH = if (canFillHeight) {
@@ -388,6 +489,7 @@ class WidgetStore(
                     val obj = array.optJSONObject(i) ?: continue
                     val id = obj.optInt("id", -1)
                     if (id < 0) continue
+                    val customWidth = obj.optInt("widthDp", -1).takeIf { it > 0 }
                     val customHeight = obj.optInt("heightDp", -1).takeIf { it > 0 }
                     add(
                         PlacedWidget(
@@ -395,6 +497,7 @@ class WidgetStore(
                             providerPackage = obj.optString("pkg"),
                             providerClass = obj.optString("cls"),
                             label = obj.optString("label"),
+                            customWidthDp = customWidth,
                             customHeightDp = customHeight
                         )
                     )
@@ -412,6 +515,7 @@ class WidgetStore(
                     put("pkg", w.providerPackage)
                     put("cls", w.providerClass)
                     put("label", w.label)
+                    w.customWidthDp?.let { put("widthDp", it) }
                     w.customHeightDp?.let { put("heightDp", it) }
                 }
             )
