@@ -103,6 +103,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.example.ui.theme.NexusShape
 
 private enum class CustomizeArtworkTab(val label: String) {
     STEAMGRIDDB("SteamGridDB"),
@@ -279,7 +280,7 @@ fun CustomizeItemDialog(
         sheetMaxWidth = if (isWideSheetScreen) 900.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         Column(
             modifier = Modifier
@@ -362,8 +363,8 @@ fun CustomizeItemDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .tvFocusBorder(overlayRowInteraction, shape = RoundedCornerShape(12.dp))
+                            .clip(NexusShape.control)
+                            .tvFocusBorder(overlayRowInteraction, shape = NexusShape.control)
                             .clickable(interactionSource = overlayRowInteraction, indication = null) {
                                 onSetOverlayLogo(item.id, title, isNsfwSlot, !activeOverlay)
                             }
@@ -393,7 +394,7 @@ fun CustomizeItemDialog(
                     OutlinedButton(
                         onClick = { onResetIcon(item.id) },
                         enabled = canResetIcon,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = NexusShape.control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -850,7 +851,7 @@ fun CustomizeItemDialog(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(NexusShape.control)
                                             .background(
                                                 when {
                                                     isSelected -> MaterialTheme.colorScheme.primaryContainer
@@ -864,7 +865,7 @@ fun CustomizeItemDialog(
                                                     isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                                                     else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                                 },
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = NexusShape.control
                                             )
                                             .clickable(
                                                 interactionSource = tabInteraction,
@@ -901,7 +902,7 @@ fun CustomizeItemDialog(
                             modifier = Modifier
                                 .weight(0.58f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(NexusShape.card)
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                                 .padding(12.dp)
                                 .testTag("customize_right_column")
@@ -926,7 +927,7 @@ fun CustomizeItemDialog(
                             contentColor = MaterialTheme.colorScheme.primary,
                             edgePadding = 0.dp,
                             divider = {},
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.clip(NexusShape.control)
                         ) {
                             tabs.forEach { tab ->
                                 val isSelected = selectedTab == tab
@@ -951,7 +952,7 @@ fun CustomizeItemDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(NexusShape.card)
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                                 .padding(12.dp)
                                 .testTag("customize_right_column")
@@ -989,13 +990,13 @@ private fun IconPackOptionCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(NexusShape.control)
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 width = if (isFocused || isSelected) 2.5.dp else 1.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(12.dp)
+                shape = NexusShape.control
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(10.dp)
@@ -1057,7 +1058,7 @@ private fun PosterOptionCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(2f / 3f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(NexusShape.control)
             .border(
                 width = if (isFocused || isSelected) 2.5.dp else 1.dp,
                 color = if (isFocused || isSelected) {
@@ -1065,7 +1066,7 @@ private fun PosterOptionCard(
                 } else {
                     MaterialTheme.colorScheme.outlineVariant
                 },
-                shape = RoundedCornerShape(10.dp)
+                shape = NexusShape.control
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
     ) {
@@ -1089,7 +1090,7 @@ private fun PosterOptionCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(NexusShape.control)
         )
 
         if (!logoOverlayUrl.isNullOrBlank()) {

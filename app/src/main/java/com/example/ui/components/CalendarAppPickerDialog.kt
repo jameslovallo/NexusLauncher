@@ -44,6 +44,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.example.data.service.CalendarApp
+import com.example.ui.theme.NexusShape
+import com.example.ui.theme.NexusSpacing
+import com.example.ui.theme.NexusText
 
 @Composable
 internal fun CalendarAppPickerDialog(
@@ -68,77 +71,68 @@ internal fun CalendarAppPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 700.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Choose calendar app",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Search installed apps and choose which one opens when you tap the date.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search apps...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("calendar_app_search")
-                )
+        NexusDialogSurface(modifier = Modifier.heightIn(max = 700.dp)) {
+            NexusSheetHeader(
+                title = "Choose calendar app",
+                onClose = onDismiss
+            )
+            Text(
+                text = "Search installed apps and choose which one opens when you tap the date.",
+                fontSize = NexusText.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.size(NexusSpacing.sm))
+            NexusSearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = "Search apps...",
+                testTag = "calendar_app_search"
+            )
+            Spacer(modifier = Modifier.size(NexusSpacing.sm))
 
-                CalendarAppPickerRow(
-                    label = "System default",
-                    packageName = null,
-                    selected = selectedPackage.isNullOrBlank(),
-                    onClick = { onSelect(null) },
-                    testTag = "calendar_app_default"
+            CalendarAppPickerRow(
+                label = "System default",
+                packageName = null,
+                selected = selectedPackage.isNullOrBlank(),
+                onClick = { onSelect(null) },
+                testTag = "calendar_app_default"
+            )
+
+            when {
+                apps.isEmpty() -> Text(
+                    text = "No launchable apps found",
+                    fontSize = NexusText.body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = NexusSpacing.sm)
                 )
-
-                when {
-                    apps.isEmpty() -> Text(
-                        text = "No launchable apps found",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                    filteredApps.isEmpty() -> Text(
-                        text = "No apps match your search",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        items(filteredApps, key = { it.packageName }) { app ->
-                            CalendarAppPickerRow(
-                                label = app.label,
-                                packageName = app.packageName,
-                                selected = app.packageName == selectedPackage,
-                                onClick = { onSelect(app.packageName) },
-                                testTag = "calendar_app_${app.packageName}"
-                            )
-                        }
-                    }
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Close")
+                filteredApps.isEmpty() -> Text(
+                    text = "No apps match your search",
+                    fontSize = NexusText.body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = NexusSpacing.sm)
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    contentPadding = PaddingValues(vertical = NexusSpacing.xs)
+                ) {
+                    items(filteredApps, key = { it.packageName }) { app ->
+                        CalendarAppPickerRow(
+                            label = app.label,
+                            packageName = app.packageName,
+                            selected = app.packageName == selectedPackage,
+                            onClick = { onSelect(app.packageName) },
+                            testTag = "calendar_app_${app.packageName}"
+                        )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.size(NexusSpacing.sm))
+            NexusSecondaryButton(
+                text = "Close",
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End)
+            )
         }
     }
 }
@@ -165,9 +159,10 @@ private fun CalendarAppPickerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 52.dp)
+            .clip(NexusShape.control)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .padding(horizontal = NexusSpacing.md, vertical = NexusSpacing.sm)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -176,19 +171,20 @@ private fun CalendarAppPickerRow(
                 bitmap = appIcon,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(40.dp).clip(CircleShape)
+                modifier = Modifier.size(32.dp).clip(NexusShape.control)
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(NexusSpacing.md))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontSize = NexusText.rowTitle,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = packageName ?: "Let Android choose",
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = NexusText.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -196,7 +192,8 @@ private fun CalendarAppPickerRow(
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
             )
         }
     }

@@ -52,6 +52,7 @@ fun MyApplicationTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = NexusMaterialShapes,
         content = content
     )
 }
@@ -97,6 +98,24 @@ private fun paletteColorScheme(style: ThemeStyle, darkTheme: Boolean): ColorSche
     ColorUtils.colorToHSL(style.seedColor?.toInt() ?: 0xFF76777A.toInt(), hsl)
     return schemeFromHue(hue = hsl[0], saturation = hsl[1], dark = darkTheme)
 }
+
+/**
+ * Destructive actions always use one fixed pale pink, never the palette hue and never the
+ * dark Material default `errorContainer`. Both the tint and the filled container stay
+ * recognisably pink in every theme.
+ */
+private const val DESTRUCTIVE_HUE = 6f
+
+private fun destructiveTone(lightness: Float, saturation: Float = 0.9f): Color =
+    Color(
+        ColorUtils.HSLToColor(
+            floatArrayOf(
+                DESTRUCTIVE_HUE,
+                saturation.coerceIn(0f, 1f),
+                lightness.coerceIn(0f, 1f)
+            )
+        )
+    )
 
 /**
  * Maps a hue/saturation onto the Material 3 color roles. Lightness is fixed per role,
@@ -146,6 +165,10 @@ private fun schemeFromHue(hue: Float, saturation: Float, dark: Boolean): ColorSc
             inverseOnSurface = tone(0.12f, 0.08f),
             outline = tone(0.58f, 0.30f),
             outlineVariant = tone(0.34f, 0.25f),
+            error = destructiveTone(0.835f, 1f),
+            onError = destructiveTone(0.22f, 0.75f),
+            errorContainer = destructiveTone(0.92f, 0.85f),
+            onErrorContainer = destructiveTone(0.20f, 0.80f),
             scrim = Color.Black,
             surfaceBright = tone(0.24f, 0.25f),
             surfaceDim = tone(0.08f, 0.20f),
@@ -183,6 +206,10 @@ private fun schemeFromHue(hue: Float, saturation: Float, dark: Boolean): ColorSc
             inverseOnSurface = tone(0.95f, 0.08f),
             outline = tone(0.50f, 0.30f),
             outlineVariant = tone(0.78f, 0.25f),
+            error = destructiveTone(0.42f, 0.85f),
+            onError = Color.White,
+            errorContainer = destructiveTone(0.92f, 0.85f),
+            onErrorContainer = destructiveTone(0.24f, 0.80f),
             scrim = Color.Black,
             surfaceBright = tone(0.99f, 0.06f),
             surfaceDim = tone(0.88f, 0.10f),

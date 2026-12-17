@@ -68,6 +68,7 @@ import coil.request.ImageRequest
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import com.example.data.repository.GameRepository
+import com.example.ui.theme.NexusShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +100,7 @@ fun ItemContextMenuSheet(
         sheetMaxWidth = if (isTv) 680.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         LaunchedEffect(item.id) {
             withFrameNanos { }
@@ -220,7 +221,7 @@ fun ItemContextMenuSheet(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = NexusShape.control,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -340,7 +341,7 @@ internal fun ContextMenuHeaderBar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -382,7 +383,7 @@ private fun ContextMenuItemRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = NexusShape.control
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -404,9 +405,9 @@ private fun ContextMenuItemRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(NexusShape.control)
                 .background(
-                    if (isDestructive) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    if (isDestructive) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.surfaceVariant
                 ),
             contentAlignment = Alignment.Center
@@ -414,7 +415,7 @@ private fun ContextMenuItemRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                tint = if (isDestructive) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
         }

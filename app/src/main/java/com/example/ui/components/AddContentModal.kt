@@ -118,6 +118,7 @@ import com.example.ui.viewmodel.AddModalSubView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.example.ui.theme.NexusShape
 
 @Composable
 fun AddContentModal(
@@ -522,84 +523,14 @@ private fun OptionCard(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val sizePx = remember(density) { with(density) { 54.dp.roundToPx().coerceAtLeast(1) } }
-    var imageFailed by remember(appIconUrl) { mutableStateOf(false) }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-
-    Card(
+    NexusOptionCard(
+        title = title,
+        icon = icon,
+        iconUrl = appIconUrl,
         onClick = onClick,
-        interactionSource = interactionSource,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isFocused) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.surfaceContainer
-        ),
-        border = BorderStroke(
-            width = if (isFocused) 2.5.dp else 1.dp,
-            color = if (isFocused) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        ),
-        shape = shape,
-        modifier = modifier.testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!appIconUrl.isNullOrBlank() && !imageFailed) {
-                val request = remember(context, appIconUrl, sizePx) {
-                    ImageRequest.Builder(context)
-                        .data(appIconUrl)
-                        .size(sizePx, sizePx)
-                        .precision(Precision.INEXACT)
-                        .crossfade(false)
-                        .build()
-                }
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    onError = { imageFailed = true },
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .testTag("${testTag}_app_icon")
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .testTag("${testTag}_symbolic_icon"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+        testTag = testTag,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -706,7 +637,7 @@ private fun AddShortcutFormView(
                         }
                     },
                     enabled = title.isNotBlank() && url.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = NexusShape.control,
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_shortcut_submit")
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
@@ -764,37 +695,24 @@ internal fun AddGfnSearchView(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        NexusSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search GeForce NOW titles...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    val clearInteraction = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = { searchQuery = "" },
-                        interactionSource = clearInteraction,
-                        modifier = Modifier
-                            .tvFocusBorder(clearInteraction, shape = CircleShape)
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                    moveFromSearchDown()
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                    ) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true,
+            placeholder = "Search GeForce NOW titles...",
+            testTag = "add_gfn_search",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { moveFromSearchDown() }),
+            trailing = if (searchQuery.isNotEmpty()) {
+                {
+                    NexusClearSearchButton(
+                        onClear = { searchQuery = "" },
+                        onMoveDown = moveFromSearchDown
+                    )
+                }
+            } else {
+                null
+            },
             modifier = Modifier
-                .fillMaxWidth()
                 .focusRequester(searchFocusRequester)
                 .focusProperties {
                     down = if (!isLoading && gfnTitles.isNotEmpty()) {
@@ -821,7 +739,6 @@ internal fun AddGfnSearchView(
                         false
                     }
                 }
-                .testTag("add_gfn_search")
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -923,12 +840,12 @@ internal fun AddGfnSearchView(
                                     requesters = posterRequesters,
                                     scope = posterScope
                                 )
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(NexusShape.control)
                                 .then(
                                     if (itemFocused) {
                                         Modifier
                                             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
-                                            .border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                                            .border(2.5.dp, MaterialTheme.colorScheme.primary, NexusShape.control)
                                     } else {
                                         Modifier
                                     }
@@ -944,7 +861,7 @@ internal fun AddGfnSearchView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(2f / 3f),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = NexusShape.control,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1049,37 +966,24 @@ internal fun AddLunaSearchView(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        NexusSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search Amazon Luna titles...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    val clearInteraction = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = { searchQuery = "" },
-                        interactionSource = clearInteraction,
-                        modifier = Modifier
-                            .tvFocusBorder(clearInteraction, shape = CircleShape)
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                    moveFromSearchDown()
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                    ) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true,
+            placeholder = "Search Amazon Luna titles...",
+            testTag = "add_luna_search",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { moveFromSearchDown() }),
+            trailing = if (searchQuery.isNotEmpty()) {
+                {
+                    NexusClearSearchButton(
+                        onClear = { searchQuery = "" },
+                        onMoveDown = moveFromSearchDown
+                    )
+                }
+            } else {
+                null
+            },
             modifier = Modifier
-                .fillMaxWidth()
                 .focusRequester(searchFocusRequester)
                 .focusProperties {
                     down = when {
@@ -1106,7 +1010,6 @@ internal fun AddLunaSearchView(
                         false
                     }
                 }
-                .testTag("add_luna_search")
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -1279,12 +1182,12 @@ private fun LunaPosterOptionItem(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexusShape.control)
             .then(
                 if (itemFocused) {
                     Modifier
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
-                        .border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                        .border(2.5.dp, MaterialTheme.colorScheme.primary, NexusShape.control)
                 } else {
                     Modifier
                 }
@@ -1305,7 +1208,7 @@ private fun LunaPosterOptionItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
-            shape = RoundedCornerShape(12.dp),
+            shape = NexusShape.control,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

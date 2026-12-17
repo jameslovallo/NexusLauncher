@@ -148,6 +148,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import com.example.ui.theme.NexusShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -411,7 +412,7 @@ fun SettingsModal(
                                 .fillMaxWidth()
                                 .widthIn(max = 320.dp)
                                 .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(NexusShape.control)
                                 .testTag("tv_wallpaper_preview")
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -424,11 +425,11 @@ fun SettingsModal(
                         Button(
                             onClick = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
                             interactionSource = chooseInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = NexusShape.control,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
-                                .tvFocusBorder(chooseInteraction, shape = RoundedCornerShape(12.dp))
+                                .tvFocusBorder(chooseInteraction, shape = NexusShape.control)
                                 .testTag("tv_wallpaper_choose_button")
                         ) {
                             Icon(imageVector = Icons.Default.Image, contentDescription = null)
@@ -443,10 +444,10 @@ fun SettingsModal(
                             OutlinedButton(
                                 onClick = onClearTvWallpaper,
                                 interactionSource = clearInteraction,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = NexusShape.control,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .tvFocusBorder(clearInteraction, shape = RoundedCornerShape(12.dp))
+                                    .tvFocusBorder(clearInteraction, shape = NexusShape.control)
                                     .testTag("tv_wallpaper_clear_button")
                             ) {
                                 Icon(imageVector = Icons.Default.Delete, contentDescription = null)
@@ -621,7 +622,7 @@ fun SettingsModal(
                     interactionSource = sliderInteraction,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .tvFocusBorder(sliderInteraction, shape = RoundedCornerShape(12.dp))
+                        .tvFocusBorder(sliderInteraction, shape = NexusShape.control)
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val currentStep = (appsBackgroundOpacity * 10f).roundToInt().coerceIn(0, 10)
@@ -768,7 +769,7 @@ fun SettingsModal(
                                     Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = NexusShape.control,
                             modifier = Modifier.fillMaxWidth().testTag("weather_location_permission")
                         ) {
                             Icon(imageVector = Icons.Default.LocationOn, contentDescription = null)
@@ -796,7 +797,7 @@ fun SettingsModal(
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { onWeatherZipChange(zipInput.trim()) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = NexusShape.control,
                             modifier = Modifier.fillMaxWidth().testTag("weather_zip_save")
                         ) {
                             Icon(imageVector = Icons.Default.LocationOn, contentDescription = null)
@@ -906,7 +907,7 @@ fun SettingsModal(
                 if (!isDefault) {
                     Button(
                         onClick = onSetDefaultLauncher,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = NexusShape.control,
                         modifier = Modifier.fillMaxWidth().testTag("set_home_button")
                     ) {
                         Icon(imageVector = Icons.Default.Home, contentDescription = null)
@@ -942,7 +943,7 @@ fun SettingsModal(
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = onOpenAccessibilitySettings,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = NexusShape.control,
                     modifier = Modifier.fillMaxWidth().testTag("accessibility_settings_button")
                 ) {
                     Icon(imageVector = Icons.Default.Accessibility, contentDescription = null)
@@ -1054,11 +1055,11 @@ fun SettingsModal(
                             onClick = onConnectGoogleDrive,
                             enabled = !librarySyncBusy,
                             interactionSource = reconnectInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = NexusShape.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .tvFocusBorder(reconnectInteraction, shape = RoundedCornerShape(12.dp))
+                                .tvFocusBorder(reconnectInteraction, shape = NexusShape.control)
                                 .testTag("library_sync_reconnect_button")
                         ) {
                             Text("Reconnect Google Drive", fontWeight = FontWeight.SemiBold)
@@ -1070,11 +1071,11 @@ fun SettingsModal(
                         onClick = onDisconnectLibrarySync,
                         enabled = !librarySyncBusy,
                         interactionSource = disconnectInteraction,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = NexusShape.control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .tvFocusBorder(disconnectInteraction, shape = RoundedCornerShape(12.dp))
+                            .tvFocusBorder(disconnectInteraction, shape = NexusShape.control)
                             .testTag("library_sync_disconnect_button")
                     ) {
                         Text("Disconnect", fontWeight = FontWeight.SemiBold)
@@ -1090,12 +1091,12 @@ fun SettingsModal(
                             onClick = onConnectGoogleDrive,
                             enabled = !librarySyncBusy,
                             interactionSource = driveInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = NexusShape.control,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
-                                .tvFocusBorder(driveInteraction, shape = RoundedCornerShape(12.dp))
+                                .tvFocusBorder(driveInteraction, shape = NexusShape.control)
                                 .testTag("library_sync_google_drive_button")
                         ) {
                             Icon(
@@ -1116,12 +1117,12 @@ fun SettingsModal(
                             onClick = { syncFolderLauncher.launch(null) },
                             enabled = !librarySyncBusy,
                             interactionSource = folderInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = NexusShape.control,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
-                                .tvFocusBorder(folderInteraction, shape = RoundedCornerShape(12.dp))
+                                .tvFocusBorder(folderInteraction, shape = NexusShape.control)
                                 .testTag("library_sync_pick_folder_button")
                         ) {
                             Icon(
@@ -1275,7 +1276,7 @@ private fun TvDriveDeviceAuthDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = NexusShape.card,
             tonalElevation = 8.dp,
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1341,7 +1342,7 @@ private fun QrCodeCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = NexusShape.card,
         color = Color.White,
         modifier = modifier
     ) {
@@ -1402,7 +1403,7 @@ private fun DeviceAuthInstructionsColumn(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = NexusShape.control,
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Text(
@@ -1436,12 +1437,12 @@ private fun DeviceAuthInstructionsColumn(
         OutlinedButton(
             onClick = onCancel,
             interactionSource = cancelInteraction,
-            shape = RoundedCornerShape(12.dp),
+            shape = NexusShape.control,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .focusRequester(cancelFocusRequester)
-                .tvFocusBorder(cancelInteraction, shape = RoundedCornerShape(12.dp))
+                .tvFocusBorder(cancelInteraction, shape = NexusShape.control)
                 .testTag("drive_device_auth_cancel")
         ) {
             Text("Cancel", fontWeight = FontWeight.SemiBold)
@@ -1476,7 +1477,7 @@ private fun SettingsSection(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = NexusShape.card
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1540,7 +1541,7 @@ private fun IconPackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexusShape.control)
             .background(
                 if (isSelected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
@@ -1549,7 +1550,7 @@ private fun IconPackRow(
                 width = if (isFocused || isSelected) 2.dp else 0.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary
                 else androidx.compose.ui.graphics.Color.Transparent,
-                shape = RoundedCornerShape(14.dp)
+                shape = NexusShape.control
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -1620,11 +1621,11 @@ private fun HiddenItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexusShape.control)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
             .then(
                 if (isFocused) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, NexusShape.control)
                 } else {
                     Modifier
                 }
@@ -1709,13 +1710,13 @@ private fun ThemeStyleCard(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceVariant
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = NexusShape.control,
         modifier = modifier
             .border(
                 width = if (isFocused || isSelected) 2.5.dp else 0.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary
                 else androidx.compose.ui.graphics.Color.Transparent,
-                shape = RoundedCornerShape(14.dp)
+                shape = NexusShape.control
             )
             .testTag("theme_style_${style.name.lowercase()}")
     ) {
@@ -1779,13 +1780,13 @@ private fun FavoritesLayoutCard(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceVariant
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = NexusShape.control,
         modifier = modifier
             .border(
                 width = if (isFocused || isSelected) 2.5.dp else 0.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary
                 else androidx.compose.ui.graphics.Color.Transparent,
-                shape = RoundedCornerShape(14.dp)
+                shape = NexusShape.control
             )
             .testTag("favorites_layout_${layout.name.lowercase()}")
     ) {

@@ -101,6 +101,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import com.example.ui.theme.NexusShape
 
 internal const val TV_FAVORITES_MAX_COLUMNS = 5
 internal const val TV_FAVORITES_MAX_ROWS = 3
@@ -815,12 +816,12 @@ private fun FavoritesClockAndDate(
         else MaterialTheme.colorScheme.onSurface,
         textAlign = textAlign,
         modifier = clockModifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(NexusShape.card)
             .then(
                 if (clockFocused) {
                     Modifier
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                        .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+                        .border(2.dp, MaterialTheme.colorScheme.primary, NexusShape.card)
                 } else {
                     Modifier
                 }
@@ -840,12 +841,12 @@ private fun FavoritesClockAndDate(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (isTextLayout) Arrangement.Start else Arrangement.Center,
         modifier = dateRowModifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(NexusShape.control)
             .then(
                 if (dateFocused) {
                     Modifier
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                        .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                        .border(2.dp, MaterialTheme.colorScheme.primary, NexusShape.control)
                 } else {
                     Modifier
                 }
@@ -876,12 +877,12 @@ private fun FavoritesClockAndDate(
             // opens the user's weather app, while tapping the date opens Calendar.
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(NexusShape.control)
                     .then(
                         if (weatherFocused) {
                             Modifier
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, NexusShape.control)
                         } else {
                             Modifier
                         }
@@ -936,7 +937,7 @@ fun FavoriteActionsSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         LaunchedEffect(item.id) {
             withFrameNanos { }
@@ -1023,7 +1024,7 @@ fun EditFavoritesSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         LaunchedEffect(Unit) {
             withFrameNanos { }
@@ -1041,7 +1042,7 @@ fun EditFavoritesSheet(
 
             Text(
                 text = "Edit Favorites",
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -1085,7 +1086,7 @@ fun EditFavoritesSheet(
                                 .graphicsLayer {
                                     translationY = if (isDragging) dragOffset else 0f
                                 }
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(NexusShape.control)
                                 .background(
                                     if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
@@ -1233,7 +1234,7 @@ fun EditFavoritesSheet(
                     onReorder(editable.toList())
                     onDismiss()
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = NexusShape.control,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(doneFocusRequester)
@@ -1258,7 +1259,7 @@ private fun FavoriteActionRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = NexusShape.control
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1280,9 +1281,9 @@ private fun FavoriteActionRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(NexusShape.control)
                 .background(
-                    if (isDestructive) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    if (isDestructive) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.surfaceVariant
                 ),
             contentAlignment = Alignment.Center
@@ -1290,7 +1291,7 @@ private fun FavoriteActionRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isDestructive) MaterialTheme.colorScheme.error
+                tint = if (isDestructive) MaterialTheme.colorScheme.onErrorContainer
                 else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )

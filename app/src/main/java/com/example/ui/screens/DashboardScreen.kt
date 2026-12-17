@@ -192,6 +192,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.example.ui.theme.NexusShape
 
 /**
  * Applied around the library pagers so focus can never scroll them. On TV the platform
@@ -1600,8 +1601,8 @@ fun DashboardScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .tvFocusBorder(interactionSource, shape = RoundedCornerShape(10.dp))
+                                        .clip(NexusShape.control)
+                                        .tvFocusBorder(interactionSource, shape = NexusShape.control)
                                         .clickable(interactionSource = interactionSource, indication = null) {
                                             viewModel.chooseWeatherApp(app.packageName)
                                         }
@@ -3348,7 +3349,7 @@ private fun EmptyAppDrawerState(
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onNavigateUpToFavorites,
-                shape = RoundedCornerShape(12.dp),
+                shape = NexusShape.control,
                 modifier = Modifier
                     .focusProperties { canFocus = focusEnabled }
                     .testTag("empty_app_drawer_back_button")
@@ -3377,7 +3378,7 @@ private fun EmptyLibraryState(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(NexusShape.card)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -3417,7 +3418,7 @@ private fun EmptyLibraryState(
             Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = onAddClicked,
-                shape = RoundedCornerShape(12.dp),
+                shape = NexusShape.control,
                 modifier = Modifier.focusProperties { canFocus = focusEnabled }
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)

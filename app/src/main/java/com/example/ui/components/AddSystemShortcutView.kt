@@ -89,6 +89,7 @@ import com.example.data.service.SystemShortcutCatalog
 import com.example.data.service.SystemShortcutEntry
 import com.example.data.service.SystemShortcutKind
 import com.example.data.service.SystemShortcutService
+import com.example.ui.theme.NexusShape
 
 @Composable
 internal fun AddSystemShortcutView(
@@ -209,37 +210,24 @@ internal fun AddSystemShortcutView(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        NexusSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search shortcuts or apps...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    val clearInteraction = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = { searchQuery = "" },
-                        interactionSource = clearInteraction,
-                        modifier = Modifier
-                            .tvFocusBorder(clearInteraction, shape = CircleShape)
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                    moveFromSearchDown()
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                    ) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true,
+            placeholder = "Search shortcuts or apps...",
+            testTag = "add_system_shortcut_search",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { moveFromSearchDown() }),
+            trailing = if (searchQuery.isNotEmpty()) {
+                {
+                    NexusClearSearchButton(
+                        onClear = { searchQuery = "" },
+                        onMoveDown = moveFromSearchDown
+                    )
+                }
+            } else {
+                null
+            },
             modifier = Modifier
-                .fillMaxWidth()
                 .focusRequester(searchFocusRequester)
                 .focusProperties {
                     down = when {
@@ -267,23 +255,11 @@ internal fun AddSystemShortcutView(
                         false
                     }
                 }
-                .testTag("add_system_shortcut_search")
         )
 
         if (errorMessage != null) {
             Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = errorMessage.orEmpty(),
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                )
-            }
+            NexusErrorBanner(text = errorMessage.orEmpty())
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -359,12 +335,12 @@ internal fun AddSystemShortcutView(
                     OutlinedButton(
                         onClick = { onSelectAppPackage(null) },
                         interactionSource = allAppsInteraction,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = NexusShape.control,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .focusRequester(allAppsFocusRequester)
-                            .tvFocusBorder(allAppsInteraction, shape = RoundedCornerShape(12.dp))
+                            .tvFocusBorder(allAppsInteraction, shape = NexusShape.control)
                             .testTag("system_shortcut_all_apps_button")
                     ) {
                         Icon(
@@ -441,9 +417,9 @@ internal fun AddSystemShortcutView(
             else -> {
                 if (!loadedCatalog.hasShortcutHostPermission) {
                     Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = NexusShape.control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
@@ -468,7 +444,7 @@ internal fun AddSystemShortcutView(
                                     onClick = onOpenHomeSettings,
                                     interactionSource = homeSettingsInteraction,
                                     modifier = Modifier
-                                        .tvFocusBorder(homeSettingsInteraction, shape = RoundedCornerShape(10.dp))
+                                        .tvFocusBorder(homeSettingsInteraction, shape = NexusShape.control)
                                 ) {
                                     Text("Home App", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
@@ -537,7 +513,7 @@ private fun SystemShortcutAppRow(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             }
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = NexusShape.card,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
@@ -618,7 +594,7 @@ private fun SystemShortcutItemRow(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             }
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = NexusShape.card,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
@@ -699,13 +675,13 @@ private fun ShortcutThumbnail(
             onError = { imageFailed = true },
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(NexusShape.control)
         )
     } else {
         Box(
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(NexusShape.control)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -736,7 +712,7 @@ private fun SystemShortcutEmptyState(
         Box(
             modifier = Modifier
                 .size(64.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(NexusShape.card)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {

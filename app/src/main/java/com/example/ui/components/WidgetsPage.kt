@@ -133,6 +133,7 @@ import com.example.data.service.resolveWidgetSquareCellSize
 import com.example.data.service.resolveWidgetVerticalResizeRange
 import com.example.data.service.snapWidgetHeightToStepDp
 import kotlin.math.roundToInt
+import com.example.ui.theme.NexusShape
 
 private val DEFAULT_WIDGET_CARD_CORNER_RADIUS = 28.dp
 internal const val WIDGET_HOLD_DELAY_MS = 2000L
@@ -1173,7 +1174,7 @@ private fun EmptyWidgetsState(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(NexusShape.card)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -1403,28 +1404,26 @@ fun WidgetPickerModal(
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = "Add Widget",
-                        fontSize = 26.sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
 
-                OutlinedTextField(
+                NexusSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search widgets or apps...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear")
-                            }
+                    placeholder = "Search widgets or apps...",
+                    testTag = "widget_picker_search",
+                    trailing = if (searchQuery.isNotEmpty()) {
+                        {
+                            NexusClearSearchButton(
+                                onClear = { searchQuery = "" }
+                            )
                         }
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("widget_picker_search")
+                    } else {
+                        null
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1520,7 +1519,7 @@ private fun WidgetProviderCard(
 
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = NexusShape.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier
             .fillMaxWidth()
@@ -1535,7 +1534,7 @@ private fun WidgetProviderCard(
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(NexusShape.card)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {

@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.GameItem
 import com.example.ui.theme.FavoritesLayout
 import kotlinx.coroutines.delay
+import com.example.ui.theme.NexusShape
 
 /**
  * Bottom sheet presenting a folder's apps identically to the favorites and app drawer
@@ -108,7 +109,7 @@ fun FolderContentsSheet(
         sheetMaxWidth = if (layout == FavoritesLayout.TV_CARDS) 920.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         LaunchedEffect(folder.id, apps.isEmpty()) {
             withFrameNanos { }
@@ -136,8 +137,8 @@ fun FolderContentsSheet(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .tvFocusBorder(headerInteraction, shape = RoundedCornerShape(16.dp))
+                        .clip(NexusShape.card)
+                        .tvFocusBorder(headerInteraction, shape = NexusShape.card)
                         .clickable(interactionSource = headerInteraction, indication = null, onClick = onCustomizeFolder)
                         .padding(vertical = 4.dp, horizontal = 4.dp)
                         .testTag("folder_sheet_header"),
@@ -444,7 +445,7 @@ fun FolderPickerSheet(
         sheetMaxWidth = if (isTv) 760.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         LaunchedEffect(targetItem.id) {
             withFrameNanos { }
@@ -506,7 +507,7 @@ fun FolderPickerSheet(
                         }
                     },
                     enabled = newFolderName.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = NexusShape.control,
                     modifier = Modifier
                         .heightIn(min = 52.dp)
                         .testTag("folder_create_submit")
@@ -519,7 +520,7 @@ fun FolderPickerSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = onRemoveFromFolder,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = NexusShape.control,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -549,8 +550,8 @@ fun FolderPickerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .tvFocusBorder(rowInteraction, shape = RoundedCornerShape(14.dp))
+                                .clip(NexusShape.control)
+                                .tvFocusBorder(rowInteraction, shape = NexusShape.control)
                                 .background(
                                     if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
@@ -628,7 +629,7 @@ fun FolderAppsManageSheet(
         sheetMaxWidth = if (isTv) 760.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = NexusShape.sheet
     ) {
         LaunchedEffect(folder.id) {
             withFrameNanos { }
@@ -708,8 +709,8 @@ fun FolderAppsManageSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .tvFocusBorder(itemInteraction, shape = RoundedCornerShape(12.dp))
+                            .clip(NexusShape.control)
+                            .tvFocusBorder(itemInteraction, shape = NexusShape.control)
                             .clickable(interactionSource = itemInteraction, indication = null) {
                                 selectedIds = if (checked) {
                                     selectedIds - app.id
@@ -752,7 +753,7 @@ fun FolderAppsManageSheet(
 
             Button(
                 onClick = { onSave(selectedIds) },
-                shape = RoundedCornerShape(12.dp),
+                shape = NexusShape.control,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
