@@ -3,10 +3,18 @@ package com.example.ui.components
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +25,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -58,6 +67,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -87,6 +98,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -109,6 +122,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1255,6 +1269,12 @@ fun WidgetPickerModal(
     val hostController = remember(context) { AppWidgetHostController.get(context) }
     val pm = remember(context) { context.packageManager }
     var searchQuery by remember { mutableStateOf("") }
+    var collapsedAppPackages by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isNotBlank()) {
+            collapsedAppPackages = emptySet()
+        }
+    }
 
     var pendingBindWidgetId by remember { mutableStateOf<Int?>(null) }
     var pendingBindProvider by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
@@ -1326,7 +1346,7 @@ fun WidgetPickerModal(
         }
     }
 
-    val providers = remember(hostController, pm) {
+    val providers = remember(hostController, pm, context) {
         hostController.installedProvidersSafe().map { info ->
             val widgetLabel = runCatching { info.loadLabel(pm).toString() }
                 .getOrNull()
@@ -1336,25 +1356,53 @@ fun WidgetPickerModal(
                 val appInfo = pm.getApplicationInfo(info.provider.packageName, 0)
                 pm.getApplicationLabel(appInfo).toString()
             }.getOrNull().orEmpty()
+            val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { info.loadDescription(context)?.toString()?.trim() }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
             WidgetProviderEntry(
                 info = info,
                 widgetLabel = widgetLabel,
-                appLabel = appLabel.ifBlank { info.provider.packageName }
+                appLabel = appLabel.ifBlank { info.provider.packageName },
+                appPackage = info.provider.packageName,
+                description = description
             )
-        }.sortedWith(
-            compareBy<WidgetProviderEntry> { it.appLabel.lowercase() }
-                .thenBy { it.widgetLabel.lowercase() }
-        )
+        }
     }
 
-    val filteredProviders = remember(providers, searchQuery) {
+    val groups = remember(providers) {
+        providers
+            .groupBy { it.appPackage }
+            .map { (packageName, entries) ->
+                WidgetAppGroup(
+                    appPackage = packageName,
+                    appLabel = entries.first().appLabel,
+                    widgets = entries.sortedBy { it.widgetLabel.lowercase() }
+                )
+            }
+            .sortedWith(
+                compareBy<WidgetAppGroup> { it.appLabel.lowercase() }
+                    .thenBy { it.appPackage }
+            )
+    }
+
+    val filteredGroups = remember(groups, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) {
-            providers
+            groups
         } else {
-            providers.filter { entry ->
-                entry.widgetLabel.contains(q, ignoreCase = true) ||
-                    entry.appLabel.contains(q, ignoreCase = true)
+            groups.mapNotNull { group ->
+                val appMatches = group.appLabel.contains(q, ignoreCase = true) ||
+                    group.appPackage.contains(q, ignoreCase = true)
+                val matchingWidgets = if (appMatches) {
+                    group.widgets
+                } else {
+                    group.widgets.filter { it.widgetLabel.contains(q, ignoreCase = true) }
+                }
+                if (matchingWidgets.isEmpty()) null else group.copy(widgets = matchingWidgets)
             }
         }
     }
@@ -1400,7 +1448,7 @@ fun WidgetPickerModal(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Add Widget",
+                        text = "Widgets",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
@@ -1425,7 +1473,7 @@ fun WidgetPickerModal(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (filteredProviders.isEmpty()) {
+                if (filteredGroups.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1441,7 +1489,7 @@ fun WidgetPickerModal(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = if (providers.isEmpty()) "No app widgets available"
+                                text = if (groups.isEmpty()) "No app widgets available"
                                 else "No widgets matching \"$searchQuery\"",
                                 fontSize = 15.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1459,14 +1507,21 @@ fun WidgetPickerModal(
                             .testTag("widget_picker_list")
                     ) {
                         itemsIndexed(
-                            items = filteredProviders,
-                            key = { _, entry ->
-                                "${entry.info.provider.packageName}/${entry.info.provider.className}"
-                            }
-                        ) { _, entry ->
-                            WidgetProviderCard(
-                                entry = entry,
-                                onClick = { selectProvider(entry.info) }
+                            items = filteredGroups,
+                            key = { _, group -> group.appPackage }
+                        ) { _, group ->
+                            val isExpanded = group.appPackage !in collapsedAppPackages
+                            WidgetAppGroupCard(
+                                group = group,
+                                expanded = isExpanded,
+                                onToggleExpanded = {
+                                    collapsedAppPackages = if (group.appPackage in collapsedAppPackages) {
+                                        collapsedAppPackages - group.appPackage
+                                    } else {
+                                        collapsedAppPackages + group.appPackage
+                                    }
+                                },
+                                onSelectWidget = { entry -> selectProvider(entry.info) }
                             )
                         }
                     }
@@ -1479,101 +1534,449 @@ fun WidgetPickerModal(
 private data class WidgetProviderEntry(
     val info: AppWidgetProviderInfo,
     val widgetLabel: String,
-    val appLabel: String
+    val appLabel: String,
+    val appPackage: String,
+    val description: String?
+)
+
+private data class WidgetAppGroup(
+    val appPackage: String,
+    val appLabel: String,
+    val widgets: List<WidgetProviderEntry>
 )
 
 @Composable
-private fun WidgetProviderCard(
-    entry: WidgetProviderEntry,
-    onClick: () -> Unit
+private fun WidgetAppGroupCard(
+    group: WidgetAppGroup,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onSelectWidget: (WidgetProviderEntry) -> Unit
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val previewBitmap = remember(entry.info.provider, context) {
-        runCatching {
-            val preview: Drawable? =
-                entry.info.loadPreviewImage(context, 0) ?: entry.info.loadIcon(context, 0)
-            preview?.toBitmap(
-                width = (preview.intrinsicWidth.takeIf { it > 0 } ?: 192).coerceIn(48, 384),
-                height = (preview.intrinsicHeight.takeIf { it > 0 } ?: 192).coerceIn(48, 384),
-                config = Bitmap.Config.ARGB_8888
-            )?.asImageBitmap()
-        }.getOrNull()
-    }
-    val sizeLabel = remember(entry.info, density.density) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            entry.info.targetCellWidth > 0 &&
-            entry.info.targetCellHeight > 0
-        ) {
-            "${entry.info.targetCellWidth} × ${entry.info.targetCellHeight}"
-        } else {
-            val safeDensity = density.density.coerceAtLeast(1f)
-            val wDp = (entry.info.minWidth / safeDensity).roundToInt().coerceAtLeast(48)
-            val hDp = (entry.info.minHeight / safeDensity).roundToInt().coerceAtLeast(48)
-            "${wDp}dp × ${hDp}dp"
-        }
-    }
-
+    val appIcon = rememberAppIconBitmap(group.appPackage)
     Card(
-        onClick = onClick,
         shape = NexusShape.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("widget_provider_${entry.info.provider.packageName}_${entry.info.provider.className}")
+            .testTag("widget_app_group_${group.appPackage}")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(NexusShape.card)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggleExpanded)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("widget_app_group_header_${group.appPackage}"),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (previewBitmap != null) {
-                    Image(
-                        bitmap = previewBitmap,
-                        contentDescription = entry.widgetLabel,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp)
+                AppIconBadge(
+                    bitmap = appIcon,
+                    fallbackLetter = group.appLabel.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                    size = 44.dp
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.appLabel,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                } else {
-                    Icon(
-                        imageVector = WidgetsTabIcon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${group.widgets.size} ${if (group.widgets.size == 1) "widget" else "widgets"}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (expanded) {
+                                "Collapse ${group.appLabel} widgets"
+                            } else {
+                                "Expand ${group.appLabel} widgets"
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    group.widgets.forEach { entry ->
+                        WidgetProviderPreviewCard(
+                            entry = entry,
+                            appIcon = appIcon,
+                            onClick = { onSelectWidget(entry) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+@Composable
+private fun AppIconBadge(
+    bitmap: ImageBitmap?,
+    fallbackLetter: String,
+    size: Dp
+) {
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+        )
+    } else {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = entry.widgetLabel,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${entry.appLabel} • $sizeLabel",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = fallbackLetter,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
     }
 }
+
+@Composable
+private fun WidgetProviderPreviewCard(
+    entry: WidgetProviderEntry,
+    appIcon: ImageBitmap?,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val sizeLabel = remember(entry.info, density.density) {
+        widgetSizeLabel(entry.info, density.density)
+    }
+    val aspectRatio = remember(entry.info, density.density) {
+        widgetPreviewAspectRatio(entry.info, density.density)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(NexusShape.card)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .testTag("widget_provider_${entry.info.provider.packageName}_${entry.info.provider.className}"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val previewHeight = (maxWidth / aspectRatio).coerceIn(96.dp, 216.dp)
+            val previewWidth = (previewHeight * aspectRatio).coerceAtMost(maxWidth)
+            val previewWidthPx = with(density) { previewWidth.roundToPx() }.coerceIn(64, 1024)
+            val previewHeightPx = with(density) { previewHeight.roundToPx() }.coerceIn(64, 1024)
+            val previewBitmap = remember(
+                entry.info.provider,
+                entry.info.previewLayout,
+                entry.info.previewImage,
+                entry.info.initialLayout,
+                previewWidthPx,
+                previewHeightPx,
+                context
+            ) {
+                renderWidgetPreviewBitmap(context, entry.info, previewWidthPx, previewHeightPx)
+            }
+            Box(
+                modifier = Modifier
+                    .width(previewWidth)
+                    .height(previewHeight)
+                    .clip(NexusShape.control)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .testTag("widget_preview_${entry.info.provider.packageName}_${entry.info.provider.className}"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (previewBitmap != null) {
+                    Image(
+                        bitmap = previewBitmap,
+                        contentDescription = "${entry.widgetLabel} preview",
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    WidgetFallbackPreview(
+                        entry = entry,
+                        appIcon = appIcon
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = entry.widgetLabel,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = sizeLabel,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        entry.description?.takeIf { it.isNotBlank() }?.let { descriptionText ->
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = descriptionText,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WidgetFallbackPreview(
+    entry: WidgetProviderEntry,
+    appIcon: ImageBitmap?
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(colorScheme.primaryContainer, colorScheme.tertiaryContainer)
+                )
+            )
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppIconBadge(
+                bitmap = appIcon,
+                fallbackLetter = entry.appLabel.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                size = 40.dp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = entry.widgetLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberAppIconBitmap(packageName: String): ImageBitmap? {
+    val context = LocalContext.current
+    return remember(packageName, context) {
+        runCatching {
+            context.packageManager.getApplicationIcon(packageName)
+                .toBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                .asImageBitmap()
+        }.getOrNull()
+    }
+}
+
+private fun widgetSizeLabel(info: AppWidgetProviderInfo, density: Float): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        info.targetCellWidth > 0 &&
+        info.targetCellHeight > 0
+    ) {
+        "${info.targetCellWidth} × ${info.targetCellHeight}"
+    } else {
+        val safeDensity = density.coerceAtLeast(1f)
+        val wDp = (info.minWidth / safeDensity).roundToInt().coerceAtLeast(48)
+        val hDp = (info.minHeight / safeDensity).roundToInt().coerceAtLeast(48)
+        "${wDp}dp × ${hDp}dp"
+    }
+
+private fun widgetPreviewAspectRatio(info: AppWidgetProviderInfo, density: Float): Float =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        info.targetCellWidth > 0 &&
+        info.targetCellHeight > 0
+    ) {
+        (info.targetCellWidth.toFloat() / info.targetCellHeight).coerceIn(0.75f, 2.2f)
+    } else {
+        val safeDensity = density.coerceAtLeast(1f)
+        val w = (info.minWidth / safeDensity).coerceAtLeast(48f)
+        val h = (info.minHeight / safeDensity).coerceAtLeast(48f)
+        (w / h).coerceIn(0.75f, 2.2f)
+    }
+
+private fun renderWidgetPreviewBitmap(
+    context: Context,
+    info: AppWidgetProviderInfo,
+    widthPx: Int,
+    heightPx: Int
+): ImageBitmap? {
+    val width = widthPx.coerceIn(64, 1024)
+    val height = heightPx.coerceIn(64, 1024)
+
+    if (Build.VERSION.SDK_INT >= 35) {
+        val generatedPreview = runCatching {
+            AppWidgetManager.getInstance(context).getWidgetPreview(
+                info.provider,
+                null,
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+            )
+        }.getOrNull()
+        if (generatedPreview != null) {
+            renderRemoteViewsPreview(context, generatedPreview, width, height)?.let { return it }
+        }
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.previewLayout != 0) {
+        renderRemoteViewsLayoutPreview(
+            context = context,
+            packageName = info.provider.packageName,
+            layoutRes = info.previewLayout,
+            width = width,
+            height = height
+        )?.let { return it }
+        renderPackageLayoutPreview(
+            context = context,
+            packageName = info.provider.packageName,
+            layoutRes = info.previewLayout,
+            width = width,
+            height = height
+        )?.let { return it }
+    }
+
+    val previewImage = runCatching { info.loadPreviewImage(context, 0) }.getOrNull()
+    if (previewImage != null) {
+        renderDrawablePreview(previewImage, width, height)?.let { return it }
+    }
+
+    if (info.initialLayout != 0) {
+        renderRemoteViewsLayoutPreview(
+            context = context,
+            packageName = info.provider.packageName,
+            layoutRes = info.initialLayout,
+            width = width,
+            height = height
+        )?.let { return it }
+    }
+
+    return null
+}
+
+private fun renderRemoteViewsLayoutPreview(
+    context: Context,
+    packageName: String,
+    layoutRes: Int,
+    width: Int,
+    height: Int
+): ImageBitmap? = runCatching {
+    val remoteViews = RemoteViews(packageName, layoutRes)
+    renderRemoteViewsPreview(context, remoteViews, width, height)
+}.getOrNull()
+
+private fun renderRemoteViewsPreview(
+    context: Context,
+    remoteViews: RemoteViews,
+    width: Int,
+    height: Int
+): ImageBitmap? = runCatching {
+    val parent = FrameLayout(context)
+    val view = remoteViews.apply(context, parent)
+    if (view.parent == null) {
+        parent.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+    renderViewToBitmap(parent, width, height)
+}.getOrNull()
+
+private fun renderPackageLayoutPreview(
+    context: Context,
+    packageName: String,
+    layoutRes: Int,
+    width: Int,
+    height: Int
+): ImageBitmap? = runCatching {
+    val packageContext = context.createPackageContext(
+        packageName,
+        Context.CONTEXT_IGNORE_SECURITY
+    )
+    val themedContext = ContextThemeWrapper(packageContext, android.R.style.Theme_DeviceDefault)
+    val root = LayoutInflater.from(themedContext).inflate(layoutRes, null)
+    val parent = FrameLayout(context).apply {
+        addView(
+            root,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+    renderViewToBitmap(parent, width, height)
+}.getOrNull()
+
+private fun renderViewToBitmap(view: View, width: Int, height: Int): ImageBitmap? = runCatching {
+    view.measure(
+        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+    )
+    view.layout(0, 0, width, height)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    view.draw(canvas)
+    bitmap.asImageBitmap()
+}.getOrNull()
+
+private fun renderDrawablePreview(drawable: Drawable, width: Int, height: Int): ImageBitmap? =
+    runCatching {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val intrinsicWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: width
+        val intrinsicHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: height
+        val scale = minOf(width.toFloat() / intrinsicWidth, height.toFloat() / intrinsicHeight)
+        val drawWidth = (intrinsicWidth * scale).roundToInt().coerceAtLeast(1)
+        val drawHeight = (intrinsicHeight * scale).roundToInt().coerceAtLeast(1)
+        val left = (width - drawWidth) / 2
+        val top = (height - drawHeight) / 2
+        drawable.setBounds(left, top, left + drawWidth, top + drawHeight)
+        drawable.draw(canvas)
+        bitmap.asImageBitmap()
+    }.getOrNull()
