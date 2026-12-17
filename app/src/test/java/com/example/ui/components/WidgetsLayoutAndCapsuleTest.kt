@@ -1,9 +1,11 @@
 package com.example.ui.components
 
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ClipData
 import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
+import android.view.DragEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -23,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -58,6 +61,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.DragEventBuilder
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -701,8 +705,10 @@ class WidgetsLayoutAndCapsuleTest {
             )
         )
         var reorderedResult by mutableStateOf<List<PlacedWidget>?>(null)
+        var rootView: View? = null
 
         composeRule.setContent {
+            rootView = LocalView.current
             MaterialTheme {
                 WidgetsPage(
                     widgets = widgets,
@@ -750,19 +756,210 @@ class WidgetsLayoutAndCapsuleTest {
         val item1Bounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
         val item2Bounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
         val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
-        val swapDistancePx = ((item2Bounds.top.value + item2Bounds.bottom.value) / 2f -
-            (item1Bounds.top.value + item1Bounds.bottom.value) / 2f) * density
+        val startX = (item1Bounds.left.value + item1Bounds.right.value) / 2f * density
+        val startY = (item1Bounds.top.value + item1Bounds.bottom.value) / 2f * density
+        val dropX = (item2Bounds.left.value + item2Bounds.right.value) / 2f * density
+        val dropY = (item2Bounds.top.value + (item2Bounds.bottom.value - item2Bounds.top.value) * 0.75f) * density
 
-        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
-            down(center)
-            moveBy(Offset(0f, swapDistancePx + 10f))
-            advanceEventTime(32L)
-            up()
-        }
+        dispatchNativeWidgetDrag(
+            rootView = rootView!!,
+            payload = WidgetDragPayload(101),
+            startX = startX,
+            startY = startY,
+            dropX = dropX,
+            dropY = dropY
+        )
         composeRule.waitForIdle()
 
         assertEquals(listOf(102, 101), reorderedResult?.map { it.appWidgetId })
         composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
+
+        // The widget is interactive again after dropping: its menu still opens.
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
+            down(center)
+        }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_move_101").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `configure action shows only when widget provider has a configure activity`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp),
+            102 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp)
+        )
+        var configured: PlacedWidget? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = listOf(
+                        PlacedWidget(101, "com.example.w1", "WidgetOne", "Configurable"),
+                        PlacedWidget(102, "com.example.w2", "WidgetTwo", "Plain")
+                    ),
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onConfigureWidget = { configured = it },
+                    canConfigureProvider = { it.appWidgetId == 101 },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_configure_101").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(101, configured?.appWidgetId)
+        composeRule.onNodeWithTag("widget_context_menu_101").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_configure_102").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_action_resize_102").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `drag and resize work together on the same widget and across widgets`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 250.dp,
+                minHeightDp = 120.dp,
+                minResizeHeightDp = 80.dp,
+                maxResizeHeightDp = 400.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 250.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        var widgets by mutableStateOf(
+            listOf(
+                PlacedWidget(101, "com.example.w1", "WidgetOne", "First", customHeightDp = 160),
+                PlacedWidget(102, "com.example.w2", "WidgetTwo", "Second")
+            )
+        )
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onResizeWidget = { id, widthDp, heightDp ->
+                        widgets = widgets.map {
+                            if (it.appWidgetId == id) {
+                                it.copy(customWidthDp = widthDp, customHeightDp = heightDp)
+                            } else {
+                                it
+                            }
+                        }
+                    },
+                    onReorderWidgets = { updated -> widgets = updated },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_resize_101").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+
+        val item1Bounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val item2Bounds = composeRule.onNodeWithTag("widget_phone_item_102").getUnclippedBoundsInRoot()
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        dispatchNativeWidgetDrag(
+            rootView = rootView!!,
+            payload = WidgetDragPayload(101),
+            startX = (item1Bounds.left.value + item1Bounds.right.value) / 2f * density,
+            startY = (item1Bounds.top.value + item1Bounds.bottom.value) / 2f * density,
+            dropX = (item2Bounds.left.value + item2Bounds.right.value) / 2f * density,
+            dropY = (item2Bounds.top.value + (item2Bounds.bottom.value - item2Bounds.top.value) * 0.75f) * density
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(102, 101), widgets.map { it.appWidgetId })
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_handle_bottom_101").assertIsDisplayed()
+
+        // Resize handles still work after dragging the widget while in resize mode.
+        composeRule.onNodeWithTag("widget_resize_handle_bottom_101").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 80f * density))
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(224, widgets.first { it.appWidgetId == 101 }.customHeightDp)
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+
+        // Another widget can enter Move mode while widget 101 stays in resize mode.
+        composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_move_102").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_move_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+    }
+
+    private fun dispatchNativeWidgetDrag(
+        rootView: View,
+        payload: WidgetDragPayload,
+        startX: Float,
+        startY: Float,
+        dropX: Float,
+        dropY: Float
+    ) {
+        val clip = ClipData.newPlainText("widget", payload.widgetId.toString())
+        fun dragEvent(action: Int, x: Float, y: Float): DragEvent =
+            DragEventBuilder.newBuilder()
+                .setAction(action)
+                .setX(x)
+                .setY(y)
+                .setLocalState(payload)
+                .setClipData(clip)
+                .setClipDescription(clip.description)
+                .build()
+        rootView.dispatchDragEvent(dragEvent(DragEvent.ACTION_DRAG_STARTED, startX, startY))
+        rootView.dispatchDragEvent(dragEvent(DragEvent.ACTION_DRAG_ENTERED, startX, startY))
+        rootView.dispatchDragEvent(dragEvent(DragEvent.ACTION_DRAG_LOCATION, dropX, dropY))
+        rootView.dispatchDragEvent(dragEvent(DragEvent.ACTION_DROP, dropX, dropY))
+        rootView.dispatchDragEvent(dragEvent(DragEvent.ACTION_DRAG_ENDED, dropX, dropY))
     }
 
     @Test

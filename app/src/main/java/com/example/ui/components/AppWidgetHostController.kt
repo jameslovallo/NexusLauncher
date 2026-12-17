@@ -75,6 +75,13 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         cancel.recycle()
     }
 
+    /** Restores normal touch handling after a launcher drag or resize gesture ends. */
+    fun resetAfterHostGesture() {
+        suppressTouchUntilNextDown = false
+        scrollableTarget = null
+        releaseParentIntercept()
+    }
+
     private fun releaseParentIntercept() {
         if (disallowingParentIntercept) {
             disallowingParentIntercept = false
@@ -232,6 +239,7 @@ class AppWidgetHostController private constructor(
 
     private var pendingConfigureWidgetId: Int? = null
     private var pendingConfigureCallback: ((Boolean) -> Unit)? = null
+    private val cachedHostViews = mutableMapOf<Int, AppWidgetHostView>()
 
     fun startListeningSafe() {
         runCatching { host.startListening() }
@@ -244,7 +252,18 @@ class AppWidgetHostController private constructor(
     fun allocateAppWidgetIdSafe(): Int? = runCatching { host.allocateAppWidgetId() }.getOrNull()
 
     fun deleteAppWidgetIdSafe(appWidgetId: Int) {
+        releaseHostView(appWidgetId)
         runCatching { host.deleteAppWidgetId(appWidgetId) }
+    }
+
+    fun releaseHostView(appWidgetId: Int) {
+        cachedHostViews.remove(appWidgetId)?.let { view ->
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
+    }
+
+    fun resetHostGestureState(appWidgetId: Int) {
+        (cachedHostViews[appWidgetId] as? NexusAppWidgetHostView)?.resetAfterHostGesture()
     }
 
     fun installedProvidersSafe(): List<AppWidgetProviderInfo> =
@@ -257,6 +276,15 @@ class AppWidgetHostController private constructor(
     fun bindAppWidgetIdIfAllowedSafe(appWidgetId: Int, provider: AppWidgetProviderInfo): Boolean =
         runCatching { manager?.bindAppWidgetIdIfAllowed(appWidgetId, provider.provider) == true }
             .getOrDefault(false)
+
+    fun hasConfigureActivity(info: AppWidgetProviderInfo?): Boolean {
+        val component = info?.configure ?: return false
+        val configureClass = component.className
+        return !configureClass.isNullOrBlank()
+    }
+
+    fun hasConfigureActivitySafe(appWidgetId: Int): Boolean =
+        hasConfigureActivity(getAppWidgetInfoSafe(appWidgetId))
 
     fun requiresConfiguration(info: AppWidgetProviderInfo): Boolean {
         val configureComponent = info.configure ?: return false
@@ -318,10 +346,23 @@ class AppWidgetHostController private constructor(
         widthDp: Int,
         heightDp: Int
     ): AppWidgetHostView? = runCatching {
-        host.createView(context, appWidgetId, info).apply {
-            setAppWidget(appWidgetId, info)
-            updateWidgetViewSize(this, widthDp, heightDp)
+        val cached = cachedHostViews[appWidgetId]?.takeIf { it.context === context }
+        val stale = cachedHostViews[appWidgetId]?.takeIf { it !== cached }
+        if (stale != null) {
+            (stale.parent as? ViewGroup)?.removeView(stale)
+            cachedHostViews.remove(appWidgetId)
         }
+        val view = if (cached != null) {
+            (cached.parent as? ViewGroup)?.removeView(cached)
+            cached
+        } else {
+            host.createView(context, appWidgetId, info).also { created ->
+                created.setAppWidget(appWidgetId, info)
+                cachedHostViews[appWidgetId] = created
+            }
+        }
+        updateWidgetViewSize(view, widthDp, heightDp)
+        view
     }.getOrNull()
 
     fun updateWidgetViewSize(view: AppWidgetHostView, widthDp: Int, heightDp: Int) {
@@ -341,6 +382,7 @@ class AppWidgetHostController private constructor(
             }
         }
     }
+
 
     companion object {
         const val APPWIDGET_HOST_ID = 0x4E585747
