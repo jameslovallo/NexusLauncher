@@ -1002,6 +1002,9 @@ fun DashboardScreen(
                                         onResizeWidget = { appWidgetId, widthDp, heightDp ->
                                             viewModel.updatePlacedWidgetSize(appWidgetId, widthDp, heightDp)
                                         },
+                                        onUpdateWidgetStyle = { appWidgetId, scale, extendBackground ->
+                                            viewModel.updatePlacedWidgetStyle(appWidgetId, scale, extendBackground)
+                                        },
                                         onReorderWidgets = { reordered ->
                                             viewModel.reorderPlacedWidgets(reordered)
                                         },

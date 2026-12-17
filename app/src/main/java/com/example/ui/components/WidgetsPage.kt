@@ -77,7 +77,9 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -87,8 +89,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -214,6 +219,7 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
     var dragPointerInContainer: Offset? = null
     var contextMenuWidgetId by mutableStateOf<Int?>(null)
     var contextMenuOffset by mutableStateOf(Offset.Zero)
+    var styleDialogWidgetId by mutableStateOf<Int?>(null)
     var activeResizeWidgetId by mutableStateOf<Int?>(null)
     var resizeStartWidthDp by mutableFloatStateOf(0f)
     var resizeStartHeightDp by mutableFloatStateOf(0f)
@@ -923,6 +929,10 @@ private fun WidgetRowContent(
                     changedHeight?.takeIf { entry.canResizeHeight } ?: widget.customHeightDp
                 )
             },
+            onStyle = {
+                interactionState.closeContextMenu()
+                interactionState.styleDialogWidgetId = widget.appWidgetId
+            },
             onConfigure = {
                 interactionState.closeContextMenu()
                 onConfigureWidget(widget)
@@ -930,6 +940,9 @@ private fun WidgetRowContent(
             onRemove = {
                 interactionState.closeContextMenu()
                 interactionState.clearEditState()
+                if (interactionState.styleDialogWidgetId == widget.appWidgetId) {
+                    interactionState.styleDialogWidgetId = null
+                }
                 onRemoveWidget(widget)
             },
             onWidgetPositioned = onWidgetPositioned,
@@ -947,6 +960,7 @@ fun WidgetsPage(
     firstItemFocusRequester: FocusRequester? = null,
     onAddWidgetClick: () -> Unit,
     onResizeWidget: (appWidgetId: Int, widthDp: Int?, heightDp: Int?) -> Unit = { _, _, _ -> },
+    onUpdateWidgetStyle: (appWidgetId: Int, widgetScale: Float, extendBackground: Boolean) -> Unit = { _, _, _ -> },
     onReorderWidgets: (List<PlacedWidget>) -> Unit = {},
     onConfigureWidget: ((PlacedWidget) -> Unit)? = null,
     onRemoveWidget: (PlacedWidget) -> Unit = {},
@@ -1378,6 +1392,25 @@ fun WidgetsPage(
         ) {
             WidgetMoveHint()
         }
+
+        val styleWidget = interactionState.styleDialogWidgetId?.let { id ->
+            interactionState.widgets.firstOrNull { it.appWidgetId == id }
+        }
+        if (styleWidget != null) {
+            WidgetStyleDialog(
+                widget = styleWidget,
+                onDismiss = { interactionState.styleDialogWidgetId = null },
+                onScaleChange = { scale ->
+                    onUpdateWidgetStyle(styleWidget.appWidgetId, scale, styleWidget.extendBackground)
+                },
+                onExtendBackgroundChange = { enabled ->
+                    onUpdateWidgetStyle(styleWidget.appWidgetId, styleWidget.widgetScale, enabled)
+                },
+                onReset = {
+                    onUpdateWidgetStyle(styleWidget.appWidgetId, 1f, false)
+                }
+            )
+        }
     }
 }
 
@@ -1416,6 +1449,7 @@ private fun WidgetTile(
     onResizeWidthDelta: (Float) -> Unit,
     onResizeHeightDelta: (Float) -> Unit,
     onResizeCommit: () -> Unit,
+    onStyle: () -> Unit,
     onConfigure: () -> Unit,
     onRemove: () -> Unit,
     onWidgetPositioned: (Int, LayoutCoordinates) -> Unit,
@@ -1430,6 +1464,13 @@ private fun WidgetTile(
     }
     val borderColor = MaterialTheme.colorScheme.primary
     val dragShadowColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val widgetScale = widget.widgetScale.coerceIn(0.5f, 1.5f)
+    var detectedBackgroundColor by remember(widget.appWidgetId) { mutableStateOf<Int?>(null) }
+    val containerColor = if (widget.extendBackground && detectedBackgroundColor != null) {
+        Color(detectedBackgroundColor!!)
+    } else {
+        Color.Transparent
+    }
 
     Box(
         modifier = Modifier
@@ -1458,7 +1499,7 @@ private fun WidgetTile(
         Surface(
             shape = shape,
             tonalElevation = 0.dp,
-            color = Color.Transparent,
+            color = containerColor,
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -1494,13 +1535,18 @@ private fun WidgetTile(
                 .clip(shape)
         ) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shape),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(shape)
+                        .graphicsLayer {
+                            scaleX = widgetScale
+                            scaleY = widgetScale
+                        }
                         .testTag("widget_content_${widget.appWidgetId}"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1511,6 +1557,8 @@ private fun WidgetTile(
                             widget = widget,
                             sizing = displaySizing,
                             hostController = hostController,
+                            extendBackground = widget.extendBackground,
+                            onBackgroundColorDetected = { detectedBackgroundColor = it },
                             onHostViewReady = { hostViewRef = it }
                         )
                     }
@@ -1557,11 +1605,99 @@ private fun WidgetTile(
             canResize = canResize,
             canMove = canMove,
             onDismiss = onDismissMenu,
+            onStyle = onStyle,
             onConfigure = onConfigure,
             onEdit = onStartEdit,
             onRemove = onRemove
         )
     }
+}
+
+@Composable
+private fun WidgetStyleDialog(
+    widget: PlacedWidget,
+    onDismiss: () -> Unit,
+    onScaleChange: (Float) -> Unit,
+    onExtendBackgroundChange: (Boolean) -> Unit,
+    onReset: () -> Unit
+) {
+    val scale = widget.widgetScale.coerceIn(0.5f, 1.5f)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("widget_style_dialog_${widget.appWidgetId}"),
+        title = { Text("Style") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Scale", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "${(scale * 100f).roundToInt()}%",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Slider(
+                        value = scale,
+                        onValueChange = { rawValue ->
+                            val snapped = ((rawValue * 20f).roundToInt() / 20f)
+                                .coerceIn(0.5f, 1.5f)
+                            onScaleChange(snapped)
+                        },
+                        valueRange = 0.5f..1.5f,
+                        steps = 19,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("widget_style_scale_slider_${widget.appWidgetId}")
+                    )
+                    Text(
+                        text = "Shrink or enlarge the widget inside its space. Values above 100% crop edges.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Extend background", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Fill the container with the widget's detected background color.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = widget.extendBackground,
+                        onCheckedChange = onExtendBackgroundChange,
+                        modifier = Modifier.testTag("widget_style_extend_background_${widget.appWidgetId}")
+                    )
+                }
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier.testTag("widget_style_reset_${widget.appWidgetId}")
+                ) {
+                    Text("Reset")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("widget_style_done_${widget.appWidgetId}")
+            ) {
+                Text("Done")
+            }
+        }
+    )
 }
 
 @Composable
@@ -1573,6 +1709,7 @@ private fun WidgetTileContextMenu(
     canResize: Boolean,
     canMove: Boolean,
     onDismiss: () -> Unit,
+    onStyle: () -> Unit,
     onConfigure: () -> Unit,
     onEdit: (() -> Unit)? = null,
     onRemove: () -> Unit
@@ -1597,6 +1734,14 @@ private fun WidgetTileContextMenu(
                 modifier = Modifier.testTag("widget_action_configure_$appWidgetId")
             )
         }
+        DropdownMenuItem(
+            text = { Text("Style") },
+            leadingIcon = {
+                Icon(imageVector = Icons.Default.Palette, contentDescription = null)
+            },
+            onClick = onStyle,
+            modifier = Modifier.testTag("widget_action_style_$appWidgetId")
+        )
         if ((canResize || canMove) && onEdit != null) {
             val editLabel = when {
                 canResize && canMove -> "Resize or move"
@@ -1914,6 +2059,8 @@ private fun DefaultHostedWidgetContent(
     widget: PlacedWidget,
     sizing: WidgetSizingSpec,
     hostController: AppWidgetHostController,
+    extendBackground: Boolean = false,
+    onBackgroundColorDetected: (Int?) -> Unit = {},
     onHostViewReady: (NexusAppWidgetHostView?) -> Unit
 ) {
     val providerInfo = remember(widget.appWidgetId, hostController) {
@@ -1921,6 +2068,32 @@ private fun DefaultHostedWidgetContent(
     }
     val widthDpInt = sizing.targetWidthDp.value.roundToInt().coerceAtLeast(48)
     val heightDpInt = sizing.targetHeightDp.value.roundToInt().coerceAtLeast(48)
+    var hostView by remember { mutableStateOf<NexusAppWidgetHostView?>(null) }
+    val latestBackgroundCallback by rememberUpdatedState(onBackgroundColorDetected)
+
+    DisposableEffect(hostView, extendBackground) {
+        val view = hostView
+        if (view != null && extendBackground) {
+            var disposed = false
+            fun detectColor() {
+                if (disposed) return
+                val color = detectWidgetBackgroundColor(view)
+                latestBackgroundCallback(color)
+            }
+            view.onWidgetContentChanged = {
+                view.post { detectColor() }
+            }
+            view.post { detectColor() }
+            onDispose {
+                disposed = true
+                if (view.onWidgetContentChanged != null) {
+                    view.onWidgetContentChanged = null
+                }
+            }
+        } else {
+            onDispose { }
+        }
+    }
 
     if (providerInfo != null) {
         AndroidView(
@@ -1931,17 +2104,24 @@ private fun DefaultHostedWidgetContent(
                     info = providerInfo,
                     widthDp = widthDpInt,
                     heightDp = heightDpInt
-                ) ?: NexusAppWidgetHostView(viewContext)).also { hostView ->
-                    onHostViewReady(hostView as? NexusAppWidgetHostView)
+                ) ?: NexusAppWidgetHostView(viewContext)).also { createdView ->
+                    val createdHost = createdView as? NexusAppWidgetHostView
+                    hostView = createdHost
+                    onHostViewReady(createdHost)
                 }
             },
             update = { view ->
-                onHostViewReady(view as? NexusAppWidgetHostView)
+                val updatedHost = view as? NexusAppWidgetHostView
+                hostView = updatedHost
+                onHostViewReady(updatedHost)
                 hostController.updateWidgetViewSize(view, widthDpInt, heightDpInt)
             },
             modifier = Modifier.fillMaxSize()
         )
     } else {
+        LaunchedEffect(extendBackground) {
+            latestBackgroundCallback(null)
+        }
         onHostViewReady(null)
         Box(
             modifier = Modifier

@@ -18,7 +18,9 @@ data class PlacedWidget(
     val providerClass: String,
     val label: String,
     val customWidthDp: Int? = null,
-    val customHeightDp: Int? = null
+    val customHeightDp: Int? = null,
+    val widgetScale: Float = 1f,
+    val extendBackground: Boolean = false
 )
 
 /**
@@ -523,6 +525,10 @@ class WidgetStore(
                     if (id < 0) continue
                     val customWidth = obj.optInt("widthDp", -1).takeIf { it > 0 }
                     val customHeight = obj.optInt("heightDp", -1).takeIf { it > 0 }
+                    val scale = obj.optDouble("scale", 1.0).toFloat()
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0.5f, 1.5f)
+                        ?: 1f
                     add(
                         PlacedWidget(
                             appWidgetId = id,
@@ -530,7 +536,9 @@ class WidgetStore(
                             providerClass = obj.optString("cls"),
                             label = obj.optString("label"),
                             customWidthDp = customWidth,
-                            customHeightDp = customHeight
+                            customHeightDp = customHeight,
+                            widgetScale = scale,
+                            extendBackground = obj.optBoolean("extendBackground", false)
                         )
                     )
                 }
@@ -549,6 +557,12 @@ class WidgetStore(
                     put("label", w.label)
                     w.customWidthDp?.let { put("widthDp", it) }
                     w.customHeightDp?.let { put("heightDp", it) }
+                    if (w.widgetScale != 1f) {
+                        put("scale", w.widgetScale.toDouble())
+                    }
+                    if (w.extendBackground) {
+                        put("extendBackground", true)
+                    }
                 }
             )
         }

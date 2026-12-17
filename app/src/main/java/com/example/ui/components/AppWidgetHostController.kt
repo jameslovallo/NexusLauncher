@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.core.view.children
 import kotlin.math.abs
 
@@ -37,6 +38,7 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private var downX = 0f
     private var downY = 0f
     private var scrollableTarget: View? = null
+    internal var onWidgetContentChanged: (() -> Unit)? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(1f)
 
     init {
@@ -59,6 +61,11 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
 
     override fun setPaddingRelative(start: Int, top: Int, end: Int, bottom: Int) {
         super.setPaddingRelative(0, 0, 0, 0)
+    }
+
+    override fun updateAppWidget(remoteViews: RemoteViews?) {
+        super.updateAppWidget(remoteViews)
+        onWidgetContentChanged?.invoke()
     }
 
     /**
@@ -184,6 +191,9 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             }
         }
         super.onLayout(changed, left, top, right, bottom)
+        if (changed) {
+            onWidgetContentChanged?.invoke()
+        }
     }
 
     private fun findScrollableTargetAt(container: ViewGroup, x: Float, y: Float): View? {

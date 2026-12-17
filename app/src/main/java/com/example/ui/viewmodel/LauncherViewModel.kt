@@ -662,6 +662,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         widgetStore.saveWidgets(mutable)
     }
 
+    fun updatePlacedWidgetStyle(
+        appWidgetId: Int,
+        widgetScale: Float,
+        extendBackground: Boolean
+    ) {
+        val current = _placedWidgets.value
+        val index = current.indexOfFirst { it.appWidgetId == appWidgetId }
+        if (index < 0) return
+        val target = current[index]
+        val scale = widgetScale.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.5f) ?: 1f
+        if (target.widgetScale == scale && target.extendBackground == extendBackground) return
+        val mutable = current.toMutableList()
+        mutable[index] = target.copy(
+            widgetScale = scale,
+            extendBackground = extendBackground
+        )
+        _placedWidgets.value = mutable
+        widgetStore.saveWidgets(mutable)
+    }
+
     fun reorderPlacedWidgets(reordered: List<PlacedWidget>) {
         if (reordered == _placedWidgets.value) return
         _placedWidgets.value = reordered

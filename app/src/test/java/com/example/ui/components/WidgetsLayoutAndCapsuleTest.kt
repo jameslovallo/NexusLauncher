@@ -3,6 +3,9 @@ package com.example.ui.components
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ClipData
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.SystemClock
 import android.view.DragEvent
@@ -26,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -33,6 +37,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -494,7 +499,16 @@ class WidgetsLayoutAndCapsuleTest {
         val store = WidgetStore(prefs)
 
         val saved = listOf(
-            PlacedWidget(11, "com.a", "ClsA", "Calendar", customWidthDp = 312, customHeightDp = 280),
+            PlacedWidget(
+                11,
+                "com.a",
+                "ClsA",
+                "Calendar",
+                customWidthDp = 312,
+                customHeightDp = 280,
+                widgetScale = 1.25f,
+                extendBackground = true
+            ),
             PlacedWidget(12, "com.b", "ClsB", "Clock", customWidthDp = null, customHeightDp = null)
         )
         store.saveWidgets(saved)
@@ -502,8 +516,12 @@ class WidgetsLayoutAndCapsuleTest {
         assertEquals(2, loaded.size)
         assertEquals(312, loaded[0].customWidthDp)
         assertEquals(280, loaded[0].customHeightDp)
+        assertEquals(1.25f, loaded[0].widgetScale, 0.001f)
+        assertEquals(true, loaded[0].extendBackground)
         assertEquals(null, loaded[1].customWidthDp)
         assertEquals(null, loaded[1].customHeightDp)
+        assertEquals(1f, loaded[1].widgetScale, 0.001f)
+        assertEquals(false, loaded[1].extendBackground)
 
         assertEquals(4, WIDGET_RESIZE_GRID_DP)
         assertEquals(64, WIDGET_RESIZE_SNAP_DP)
@@ -563,6 +581,89 @@ class WidgetsLayoutAndCapsuleTest {
         val narrowContainer = resolveWidgetHorizontalResizeRange(caps, 200.dp)
         assertEquals(200f, narrowContainer.start.value, 0.5f)
         assertEquals(200f, narrowContainer.endInclusive.value, 0.5f)
+    }
+
+    @Test
+    fun `widget background detector reads color and gradient drawables`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val colorView = View(context).apply {
+            background = ColorDrawable(Color.rgb(0x33, 0x66, 0x99))
+        }
+        assertEquals(Color.rgb(0x33, 0x66, 0x99), detectWidgetBackgroundColor(colorView))
+
+        val gradientView = View(context).apply {
+            background = GradientDrawable().apply { setColor(Color.rgb(0x12, 0x34, 0x56)) }
+        }
+        assertEquals(Color.rgb(0x12, 0x34, 0x56), detectWidgetBackgroundColor(gradientView))
+
+        val transparentView = View(context)
+        assertEquals(null, detectWidgetBackgroundColor(transparentView))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `style dialog changes widget scale and extend background`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp)
+        )
+        var widgets by mutableStateOf(
+            listOf(PlacedWidget(101, "com.example.w1", "WidgetOne", "Tasks"))
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onUpdateWidgetStyle = { id, scale, extendBackground ->
+                        widgets = widgets.map {
+                            if (it.appWidgetId == id) {
+                                it.copy(widgetScale = scale, extendBackground = extendBackground)
+                            } else {
+                                it
+                            }
+                        }
+                    },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(700L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_action_style_101").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_style_dialog_101").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("widget_style_scale_slider_101")
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                setProgress(1.25f)
+            }
+        composeRule.waitForIdle()
+        assertEquals(1.25f, widgets.first().widgetScale, 0.001f)
+
+        composeRule.onNodeWithTag("widget_style_extend_background_101").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, widgets.first().extendBackground)
+
+        composeRule.onNodeWithTag("widget_style_reset_101").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1f, widgets.first().widgetScale, 0.001f)
+        assertEquals(false, widgets.first().extendBackground)
+
+        composeRule.onNodeWithTag("widget_style_done_101").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_style_dialog_101").assertDoesNotExist()
     }
 
     @Test
