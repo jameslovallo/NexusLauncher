@@ -34,6 +34,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -94,6 +95,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -113,6 +115,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -231,6 +234,16 @@ private class WidgetsInteractionState(initialWidgets: List<PlacedWidget>) {
         moveModeWidgetId = null
         activeDragWidgetId = null
         dragPointerInContainer = null
+    }
+
+    fun clearActiveDrag() {
+        activeDragWidgetId = null
+        dragPointerInContainer = null
+    }
+
+    fun clearEditState() {
+        clearDragState()
+        clearResizeState()
     }
 
     fun clearResizeState() {
@@ -764,7 +777,7 @@ private fun rememberWidgetDropTarget(
                     density = densityState.value,
                     availableWidthDp = availableWidthState.value
                 ) ?: interactionState.widgets.toList()
-                interactionState.clearDragState()
+                interactionState.clearActiveDrag()
                 interactionState.widgets = updated
                 onReorderState.value(updated)
                 hostController.resetHostGestureState(payload.widgetId)
@@ -773,7 +786,7 @@ private fun rememberWidgetDropTarget(
 
             override fun onEnded(event: DragAndDropEvent) {
                 val payload = event.toAndroidDragEvent().localState as? WidgetDragPayload
-                interactionState.clearDragState()
+                interactionState.clearActiveDrag()
                 payload?.let { hostController.resetHostGestureState(it.widgetId) }
             }
         }
@@ -796,6 +809,7 @@ private fun WidgetRowContent(
     onResizeWidget: (appWidgetId: Int, widthDp: Int?, heightDp: Int?) -> Unit,
     onConfigureWidget: (PlacedWidget) -> Unit,
     onRemoveWidget: (PlacedWidget) -> Unit,
+    onWidgetPositioned: (Int, LayoutCoordinates) -> Unit,
     itemTagPrefix: String
 ) {
     row.entries.forEach { entry ->
@@ -846,15 +860,21 @@ private fun WidgetRowContent(
                     interactionState.closeContextMenu()
                 }
             },
-            onStartResize = {
+            onStartEdit = {
                 interactionState.closeContextMenu()
-                interactionState.startResize(
-                    widgetId = widget.appWidgetId,
-                    initialWidthDp = entry.sizing.targetWidthDp,
-                    initialHeightDp = entry.sizing.targetHeightDp,
-                    widthRange = entry.widthRange,
-                    heightRange = entry.heightRange
-                )
+                interactionState.clearEditState()
+                if (entry.canResize) {
+                    interactionState.startResize(
+                        widgetId = widget.appWidgetId,
+                        initialWidthDp = entry.sizing.targetWidthDp,
+                        initialHeightDp = entry.sizing.targetHeightDp,
+                        widthRange = entry.widthRange,
+                        heightRange = entry.heightRange
+                    )
+                }
+                if (canMove) {
+                    interactionState.moveModeWidgetId = widget.appWidgetId
+                }
             },
             onResizeWidthDelta = { deltaDp ->
                 interactionState.applyResizeWidthDelta(deltaDp, entry.widthRange)
@@ -871,29 +891,16 @@ private fun WidgetRowContent(
                     changedHeight?.takeIf { entry.canResizeHeight } ?: widget.customHeightDp
                 )
             },
-            onArmMove = {
-                interactionState.closeContextMenu()
-                interactionState.dragPointerInContainer = null
-                interactionState.activeDragWidgetId = null
-                interactionState.moveModeWidgetId = widget.appWidgetId
-            },
-            onTapWhileArmed = {
-                if (entry.isResizing && !isMoveMode) {
-                    interactionState.clearResizeState()
-                } else if (isMoveMode) {
-                    interactionState.clearDragState()
-                }
-            },
             onConfigure = {
                 interactionState.closeContextMenu()
                 onConfigureWidget(widget)
             },
             onRemove = {
                 interactionState.closeContextMenu()
-                interactionState.clearResizeState()
-                interactionState.clearDragState()
+                interactionState.clearEditState()
                 onRemoveWidget(widget)
             },
+            onWidgetPositioned = onWidgetPositioned,
             itemTag = "${itemTagPrefix}_${widget.appWidgetId}"
         )
     }
@@ -960,9 +967,19 @@ fun WidgetsPage(
     }
 
     val interactionState = remember { WidgetsInteractionState(widgets) }
-    LaunchedEffect(widgets, interactionState.moveModeWidgetId, interactionState.activeDragWidgetId) {
-        if (interactionState.moveModeWidgetId == null && interactionState.activeDragWidgetId == null) {
+    LaunchedEffect(widgets, interactionState.activeDragWidgetId) {
+        if (interactionState.activeDragWidgetId == null) {
             interactionState.widgets = widgets
+        }
+    }
+
+    val activeEditWidgetId =
+        interactionState.activeResizeWidgetId ?: interactionState.moveModeWidgetId
+    val dismissActiveEdit: () -> Unit = {
+        val widgetId = interactionState.activeResizeWidgetId ?: interactionState.moveModeWidgetId
+        interactionState.clearEditState()
+        if (widgetId != null) {
+            hostController.resetHostGestureState(widgetId)
         }
     }
 
@@ -974,10 +991,25 @@ fun WidgetsPage(
     val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val rowBoundsByKey = remember { mutableMapOf<String, RowBounds>() }
+    val widgetBoundsById = remember { mutableStateMapOf<Int, Rect>() }
+    val onWidgetPositioned: (Int, LayoutCoordinates) -> Unit = { widgetId, coordinates ->
+        val container = containerCoords
+        if (coordinates.isAttached && container != null && container.isAttached) {
+            val topLeft = container.localPositionOf(coordinates, Offset.Zero)
+            val rect = Rect(
+                topLeft.x,
+                topLeft.y,
+                topLeft.x + coordinates.size.width.toFloat(),
+                topLeft.y + coordinates.size.height.toFloat()
+            )
+            if (widgetBoundsById[widgetId] != rect) {
+                widgetBoundsById[widgetId] = rect
+            }
+        }
+    }
 
     BackHandler(enabled = isGestureActive) {
-        interactionState.clearDragState()
-        interactionState.clearResizeState()
+        dismissActiveEdit()
     }
 
     BoxWithConstraints(
@@ -1121,6 +1153,7 @@ fun WidgetsPage(
                             onResizeWidget = onResizeWidget,
                             onConfigureWidget = configureWidgetAction,
                             onRemoveWidget = onRemoveWidget,
+                            onWidgetPositioned = onWidgetPositioned,
                             itemTagPrefix = "widget_phone_item"
                         )
                     }
@@ -1228,6 +1261,7 @@ fun WidgetsPage(
                             onResizeWidget = onResizeWidget,
                             onConfigureWidget = configureWidgetAction,
                             onRemoveWidget = onRemoveWidget,
+                            onWidgetPositioned = onWidgetPositioned,
                             itemTagPrefix = "widget_grid_square"
                         )
                     }
@@ -1252,8 +1286,56 @@ fun WidgetsPage(
             }
         }
 
+        if (activeEditWidgetId != null && interactionState.activeDragWidgetId == null) {
+            val bounds = widgetBoundsById[activeEditWidgetId]
+            if (bounds != null) {
+                val left = with(density) { bounds.left.toDp() }.coerceIn(0.dp, maxWidth)
+                val top = with(density) { bounds.top.toDp() }.coerceIn(0.dp, maxHeight)
+                val right = with(density) { bounds.right.toDp() }.coerceIn(left, maxWidth)
+                val bottom = with(density) { bounds.bottom.toDp() }.coerceIn(top, maxHeight)
+                val outsideModifier = Modifier
+                    .zIndex(15f)
+                    .pointerInput(activeEditWidgetId) {
+                        detectTapGestures { dismissActiveEdit() }
+                    }
+                if (top > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .offset(0.dp, 0.dp)
+                            .size(maxWidth, top)
+                            .then(outsideModifier)
+                    )
+                }
+                if (bottom < maxHeight) {
+                    Box(
+                        modifier = Modifier
+                            .offset(0.dp, bottom)
+                            .size(maxWidth, maxHeight - bottom)
+                            .then(outsideModifier)
+                    )
+                }
+                if (left > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .offset(0.dp, top)
+                            .size(left, bottom - top)
+                            .then(outsideModifier)
+                    )
+                }
+                if (right < maxWidth) {
+                    Box(
+                        modifier = Modifier
+                            .offset(right, top)
+                            .size(maxWidth - right, bottom - top)
+                            .then(outsideModifier)
+                    )
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = interactionState.activeDragWidgetId != null ||
+                interactionState.activeResizeWidgetId != null ||
                 interactionState.moveModeWidgetId != null,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -1298,14 +1380,13 @@ private fun WidgetTile(
     onNavigateUpToNav: (() -> Unit)?,
     onOpenMenu: (Offset) -> Unit,
     onDismissMenu: () -> Unit,
-    onStartResize: () -> Unit,
+    onStartEdit: () -> Unit,
     onResizeWidthDelta: (Float) -> Unit,
     onResizeHeightDelta: (Float) -> Unit,
     onResizeCommit: () -> Unit,
-    onArmMove: () -> Unit,
-    onTapWhileArmed: () -> Unit,
     onConfigure: () -> Unit,
     onRemove: () -> Unit,
+    onWidgetPositioned: (Int, LayoutCoordinates) -> Unit,
     itemTag: String
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1337,6 +1418,9 @@ private fun WidgetTile(
                     Modifier
                 }
             )
+            .onGloballyPositioned { coordinates ->
+                onWidgetPositioned(widget.appWidgetId, coordinates)
+            }
             .testTag(itemTag)
     ) {
         Surface(
@@ -1423,7 +1507,6 @@ private fun WidgetTile(
                             hostViewRef?.cancelTouchTrackingForHostGesture()
                         },
                         onTap = {
-                            onTapWhileArmed()
                             hostViewRef?.resetAfterHostGesture()
                         }
                     )
@@ -1451,8 +1534,7 @@ private fun WidgetTile(
             canMove = canMove,
             onDismiss = onDismissMenu,
             onConfigure = onConfigure,
-            onResize = onStartResize,
-            onMove = onArmMove,
+            onEdit = onStartEdit,
             onRemove = onRemove
         )
     }
@@ -1468,8 +1550,7 @@ private fun WidgetTileContextMenu(
     canMove: Boolean,
     onDismiss: () -> Unit,
     onConfigure: () -> Unit,
-    onResize: () -> Unit,
-    onMove: () -> Unit,
+    onEdit: (() -> Unit)? = null,
     onRemove: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -1492,24 +1573,22 @@ private fun WidgetTileContextMenu(
                 modifier = Modifier.testTag("widget_action_configure_$appWidgetId")
             )
         }
-        if (canResize) {
+        if ((canResize || canMove) && onEdit != null) {
+            val editLabel = when {
+                canResize && canMove -> "Resize or move"
+                canResize -> "Resize"
+                else -> "Move"
+            }
             DropdownMenuItem(
-                text = { Text("Resize") },
+                text = { Text(editLabel) },
                 leadingIcon = {
-                    Icon(imageVector = Icons.Default.OpenInFull, contentDescription = null)
+                    Icon(
+                        imageVector = if (canResize) Icons.Default.OpenInFull else Icons.Default.OpenWith,
+                        contentDescription = null
+                    )
                 },
-                onClick = onResize,
-                modifier = Modifier.testTag("widget_action_resize_$appWidgetId")
-            )
-        }
-        if (canMove) {
-            DropdownMenuItem(
-                text = { Text("Move") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.OpenWith, contentDescription = null)
-                },
-                onClick = onMove,
-                modifier = Modifier.testTag("widget_action_move_$appWidgetId")
+                onClick = onEdit,
+                modifier = Modifier.testTag("widget_action_resize_move_$appWidgetId")
             )
         }
         DropdownMenuItem(
@@ -1798,7 +1877,7 @@ private fun WidgetMoveHint(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = "Drag to move · Tap to cancel",
+                text = "Drag to move or resize · Tap outside to finish",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )

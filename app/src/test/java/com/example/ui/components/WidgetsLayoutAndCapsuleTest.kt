@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -616,10 +617,10 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_action_resize_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").assertIsDisplayed()
         composeRule.onNodeWithTag("widget_action_remove_101").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("widget_action_resize_101").performClick()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").performClick()
         composeRule.waitForIdle()
         assertTrue(gestureActive)
         composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
@@ -644,8 +645,16 @@ class WidgetsLayoutAndCapsuleTest {
         val resizedBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
         assertEquals(224f, resizedBounds.bottom.value - resizedBounds.top.value, 2f)
 
-        // Tapping the widget finishes resize mode.
+        // Tapping inside the widget keeps edit mode active.
         composeRule.onNodeWithTag("widget_resize_overlay_101").performClick()
+        composeRule.waitForIdle()
+        assertTrue(gestureActive)
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+
+        // Tapping outside the widget finishes edit mode.
+        composeRule.onNodeWithTag("widgets_page").performTouchInput {
+            click(Offset(center.x, height - 100f))
+        }
         composeRule.waitForIdle()
         assertFalse(gestureActive)
         composeRule.onNodeWithTag("widget_resize_overlay_101").assertDoesNotExist()
@@ -739,7 +748,7 @@ class WidgetsLayoutAndCapsuleTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
-        composeRule.onNodeWithTag("widget_action_move_101").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").assertDoesNotExist()
         assertEquals(listOf(101, 102), widgets.map { it.appWidgetId })
 
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
@@ -749,7 +758,7 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_action_move_101").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_move_hint").assertIsDisplayed()
 
@@ -772,9 +781,14 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf(102, 101), reorderedResult?.map { it.appWidgetId })
-        composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_move_hint").assertIsDisplayed()
 
-        // The widget is interactive again after dropping: its menu still opens.
+        // Tapping outside finishes edit mode so the menu opens again.
+        composeRule.onNodeWithTag("widgets_page").performTouchInput {
+            click(Offset(center.x, height - 100f))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput {
             down(center)
         }
@@ -782,7 +796,7 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_action_move_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").assertIsDisplayed()
     }
 
     @Test
@@ -1044,7 +1058,7 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { up() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_action_configure_102").assertDoesNotExist()
-        composeRule.onNodeWithTag("widget_action_resize_102").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_action_resize_move_102").assertIsDisplayed()
     }
 
     @Test
@@ -1105,7 +1119,7 @@ class WidgetsLayoutAndCapsuleTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_phone_item_101").performTouchInput { up() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_action_resize_101").performClick()
+        composeRule.onNodeWithTag("widget_action_resize_move_101").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
 
@@ -1137,16 +1151,23 @@ class WidgetsLayoutAndCapsuleTest {
         assertEquals(224, widgets.first { it.appWidgetId == 101 }.customHeightDp)
         composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
 
-        // Another widget can enter Move mode while widget 101 stays in resize mode.
+        // Tapping outside widget 101 finishes its edit mode.
+        composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertDoesNotExist()
+        composeRule.onNodeWithTag("widget_move_hint").assertDoesNotExist()
+
+        // The combined action on another widget shows its resize handles too.
         composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { down(center) }
         composeRule.mainClock.advanceTimeBy(700L)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_phone_item_102").performTouchInput { up() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_action_move_102").performClick()
+        composeRule.onNodeWithTag("widget_action_resize_move_102").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_move_hint").assertIsDisplayed()
-        composeRule.onNodeWithTag("widget_resize_overlay_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_overlay_102").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_resize_overlay_101").assertDoesNotExist()
     }
 
     private fun dispatchNativeWidgetDrag(
