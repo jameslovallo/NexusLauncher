@@ -587,14 +587,15 @@ private fun computeDropReorderedWidgets(
         val rowFitsTogether = finalTargetWidthsDp.sum() + gapsDp + finalDraggedWidthDp <=
             availableWidthDp + 0.5f
         if (rowFitsTogether) {
-            // Drop beside the specific widget under the finger.
+            // Drop beside the specific widget under the finger, or into empty row space.
             val localX = pointerX - targetRowBounds.offsetX
+            val targetWidthsPx = targetWidthsDp.map { it * density }
             var left = 0f
             var chosenIndex = 0
             var chosenCenter = 0f
             var nearestDistance = Float.MAX_VALUE
             for (i in targetEntries.indices) {
-                val width = targetWidthsDp[i]
+                val width = targetWidthsPx[i]
                 val center = left + width / 2f
                 val inside = localX >= left && localX <= left + width
                 val distance = kotlin.math.abs(localX - center)

@@ -924,6 +924,81 @@ class WidgetsLayoutAndCapsuleTest {
 
     @Test
     @Config(qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `dropping into empty space in a row places the widget beside the row`() {
+        val capabilities = mapOf(
+            101 to WidgetCapabilities(
+                minWidthDp = 100.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            102 to WidgetCapabilities(
+                minWidthDp = 100.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            ),
+            103 to WidgetCapabilities(
+                minWidthDp = 100.dp,
+                minHeightDp = 120.dp,
+                resizeMode = AppWidgetProviderInfo.RESIZE_BOTH
+            )
+        )
+        var widgets by mutableStateOf(
+            listOf(
+                PlacedWidget(101, "com.example.w1", "WidgetOne", "Narrow", customWidthDp = 160, customHeightDp = 120),
+                PlacedWidget(102, "com.example.w2", "WidgetTwo", "Wide"),
+                PlacedWidget(103, "com.example.w3", "WidgetThree", "Other", customWidthDp = 160, customHeightDp = 120)
+            )
+        )
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            MaterialTheme {
+                WidgetsPage(
+                    widgets = widgets,
+                    showFocusEffects = false,
+                    onAddWidgetClick = {},
+                    onReorderWidgets = { updated -> widgets = updated },
+                    capabilitiesProvider = { capabilities[it.appWidgetId] },
+                    widgetContentSlot = { widget, _ ->
+                        Box(Modifier.fillMaxSize()) {
+                            Text(widget.label)
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rowBounds = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val draggedBounds = composeRule.onNodeWithTag("widget_phone_item_103").getUnclippedBoundsInRoot()
+        assertTrue(draggedBounds.top.value > rowBounds.bottom.value)
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        // Drop in the empty area to the right of widget 101, away from any widget.
+        val dropX = 370f * density
+        val dropY = ((rowBounds.top.value + rowBounds.bottom.value) / 2f) * density
+        dispatchNativeWidgetDrag(
+            rootView = rootView!!,
+            payload = WidgetDragPayload(103),
+            startX = (draggedBounds.left.value + draggedBounds.right.value) / 2f * density,
+            startY = (draggedBounds.top.value + draggedBounds.bottom.value) / 2f * density,
+            dropX = dropX,
+            dropY = dropY
+        )
+        composeRule.waitForIdle()
+
+        val order = widgets.map { it.appWidgetId }
+        assertEquals(101, order.first())
+        assertEquals(103, order[1])
+        assertEquals(102, order.last())
+        val firstAfter = composeRule.onNodeWithTag("widget_phone_item_101").getUnclippedBoundsInRoot()
+        val secondAfter = composeRule.onNodeWithTag("widget_phone_item_103").getUnclippedBoundsInRoot()
+        assertEquals(firstAfter.top.value, secondAfter.top.value, 1f)
+        assertEquals(16f, secondAfter.left.value - firstAfter.right.value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xxhdpi")
     fun `configure action shows only when widget provider has a configure activity`() {
         val capabilities = mapOf(
             101 to WidgetCapabilities(minWidthDp = 250.dp, minHeightDp = 120.dp),
