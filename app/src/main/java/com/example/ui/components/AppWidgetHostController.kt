@@ -156,16 +156,24 @@ class NexusAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 
     override fun addView(child: View?, index: Int, params: ViewGroup.LayoutParams?) {
-        val centeredParams = when (params) {
-            is FrameLayout.LayoutParams -> params.apply { gravity = Gravity.CENTER }
+        val fillParams = when (params) {
+            is FrameLayout.LayoutParams -> params.apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = ViewGroup.LayoutParams.MATCH_PARENT
+                gravity = Gravity.CENTER
+            }
             null -> FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER
             )
-            else -> FrameLayout.LayoutParams(params).apply { gravity = Gravity.CENTER }
+            else -> FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER
+            )
         }
-        super.addView(child, index, centeredParams)
+        super.addView(child, index, fillParams)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {

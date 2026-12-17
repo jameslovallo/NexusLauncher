@@ -123,7 +123,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1426,11 +1425,7 @@ private fun WidgetTile(
         Surface(
             shape = shape,
             tonalElevation = 0.dp,
-            color = lerp(
-                MaterialTheme.colorScheme.surfaceContainerHigh,
-                MaterialTheme.colorScheme.surfaceContainerHighest,
-                0.6f
-            ),
+            color = Color.Transparent,
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -1469,13 +1464,9 @@ private fun WidgetTile(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                val contentMod = if (sizing.coversFullContainer) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier.size(width = displayWidthDp, height = displayHeightDp)
-                }
                 Box(
-                    modifier = contentMod
+                    modifier = Modifier
+                        .fillMaxSize()
                         .clip(shape)
                         .testTag("widget_content_${widget.appWidgetId}"),
                     contentAlignment = Alignment.Center
