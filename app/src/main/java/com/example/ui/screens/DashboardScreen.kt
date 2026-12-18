@@ -264,9 +264,11 @@ private class ItemFocusRequesters {
 @Composable
 fun DashboardScreen(
     viewModel: LauncherViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gamesOnly: Boolean = false
 ) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val activeTab = if (gamesOnly) MainLibraryTab.GAMES else currentTab
     val gamesList by viewModel.gamesList.collectAsStateWithLifecycle()
     val favoriteApps by viewModel.favoriteApps.collectAsStateWithLifecycle()
     val libraryApps by viewModel.libraryApps.collectAsStateWithLifecycle()
@@ -419,7 +421,7 @@ fun DashboardScreen(
 
     // Horizontal pager: page 0 = Widgets, page 1 = Apps, page 2 = Games.
     val pagerState = rememberPagerState(
-        initialPage = currentTab.ordinal,
+        initialPage = if (gamesOnly) MainLibraryTab.GAMES.ordinal else currentTab.ordinal,
         pageCount = { MainLibraryTab.entries.size }
     )
 
@@ -444,15 +446,18 @@ fun DashboardScreen(
     // Back does not finish and relaunch MainActivity (which briefly flashed unthemed icons).
     val shouldHandleHomeBack = showSearchBar ||
         searchQuery.isNotEmpty() ||
-        currentTab != MainLibraryTab.APPS ||
-        appsPagerState.currentPage != 0 ||
-        isLauncherActive
+        (!gamesOnly && (
+            currentTab != MainLibraryTab.APPS ||
+                appsPagerState.currentPage != 0 ||
+                isLauncherActive
+            ))
     BackHandler(enabled = shouldHandleHomeBack) {
         when {
             showSearchBar || searchQuery.isNotEmpty() -> {
                 viewModel.setSearchQuery("")
                 showSearchBar = false
             }
+            gamesOnly -> Unit
             currentTab == MainLibraryTab.APPS && appsPagerState.currentPage != 0 -> {
                 if (appsPagerState.targetPage != 0) {
                     scope.launch { appsPagerState.animateScrollToPage(0) }
@@ -474,8 +479,9 @@ fun DashboardScreen(
         gamesRowState = gamesRowState,
         appsListState = appsListState,
         appsGridState = appsGridState,
+        lockToGames = gamesOnly,
         onTabFromPager = { tab ->
-            if (currentTab != tab) viewModel.setTab(tab)
+            if (!gamesOnly && currentTab != tab) viewModel.setTab(tab)
         }
     )
 
@@ -871,9 +877,10 @@ fun DashboardScreen(
                 ) {
                     // Top Navigation Bar (+ Icon Left, Expressive Capsule Center, Settings Gear Right)
                     TopNavBar(
-                        currentTab = currentTab,
+                        currentTab = activeTab,
                         pagerProgress = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                         alignEnd = isCompactLandscape,
+                        showTabs = !gamesOnly,
                         // On compact landscape the favorites clock/date block is hidden, so the
                         // date and conditions live in the bar itself. They stay there for all
                         // tabs so switching tabs never makes them pop in or out.
@@ -884,7 +891,7 @@ fun DashboardScreen(
                         showFocusEffects = showFocusEffects,
                         onOpenCalendar = { viewModel.openCalendarApp() },
                         onOpenWeather = { viewModel.openWeatherApp() },
-                        onTabSelected = { viewModel.setTab(it) },
+                        onTabSelected = { if (!gamesOnly) viewModel.setTab(it) },
                         onOpenAddModal = { viewModel.openAddModal() },
                         onOpenSettings = { viewModel.openSettingsModal() },
                         firstItemFocusRequester = navFirstFocusRequester,
@@ -935,7 +942,7 @@ fun DashboardScreen(
                                 value = searchQuery,
                                 onValueChange = { viewModel.setSearchQuery(it) },
                                 placeholder = {
-                                    Text(if (currentTab == MainLibraryTab.GAMES) "Search games & cloud titles..." else "Search installed apps...")
+                                    Text(if (activeTab == MainLibraryTab.GAMES) "Search games & cloud titles..." else "Search installed apps...")
                                 },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
@@ -957,11 +964,11 @@ fun DashboardScreen(
                 CompositionLocalProvider(LocalBringIntoViewSpec provides NoOpBringIntoViewSpec) {
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = if (gamesOnly) 0 else 1,
                         // On the compact landscape Games page the poster row owns horizontal
                         // drags. Disabling pager dragging here stops its overscroll from
                         // revealing the Apps page; a drag above/below the row still switches.
-                        userScrollEnabled = !disablePagerSwipeInCompactGames && !isWidgetGestureActive,
+                        userScrollEnabled = !gamesOnly && !disablePagerSwipeInCompactGames && !isWidgetGestureActive,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
@@ -1128,7 +1135,9 @@ fun DashboardScreen(
                                                     compactViewportHeight = pageMaxHeight,
                                                     topContentInset = contentTopInset,
                                                     onSwipeToApps = {
-                                                        scope.launch { pagerState.animateScrollToPage(MainLibraryTab.APPS.ordinal) }
+                                                        if (!gamesOnly) {
+                                                            scope.launch { pagerState.animateScrollToPage(MainLibraryTab.APPS.ordinal) }
+                                                        }
                                                     },
                                                     onNavigateUpToNav = {
                                                         runCatching { navFirstFocusRequester.requestFocus() }
@@ -1376,7 +1385,7 @@ fun DashboardScreen(
                         )
                         .drawBehind {
                             if (topBarBottomPx <= 0f || size.height <= 0f) return@drawBehind
-                            val reveal = when (currentTab) {
+                            val reveal = when (activeTab) {
                                 // The app list slides up over the favorites home, matching the
                                 // original fade. Further list scrolling keeps it at full.
                                 MainLibraryTab.APPS -> (
@@ -1644,7 +1653,8 @@ internal fun BindLibraryPagerAndScrollEffects(
     gamesRowState: LazyListState,
     appsListState: LazyListState,
     appsGridState: LazyGridState,
-    onTabFromPager: (MainLibraryTab) -> Unit
+    onTabFromPager: (MainLibraryTab) -> Unit,
+    lockToGames: Boolean = false
 ) {
     val hasWidgetsPage = pagerState.pageCount >= 3
     val widgetsPageIdx = if (hasWidgetsPage) 0 else -1
@@ -1744,11 +1754,12 @@ internal fun BindLibraryPagerAndScrollEffects(
         }
     }
 
-    LaunchedEffect(currentTab, appsPageIdx, gamesPageIdx, widgetsPageIdx) {
-        val target = when (currentTab) {
-            MainLibraryTab.WIDGETS -> if (hasWidgetsPage) widgetsPageIdx else appsPageIdx
-            MainLibraryTab.APPS -> appsPageIdx
-            MainLibraryTab.GAMES -> gamesPageIdx
+    LaunchedEffect(currentTab, appsPageIdx, gamesPageIdx, widgetsPageIdx, lockToGames) {
+        val target = when {
+            lockToGames -> gamesPageIdx
+            currentTab == MainLibraryTab.WIDGETS -> if (hasWidgetsPage) widgetsPageIdx else appsPageIdx
+            currentTab == MainLibraryTab.GAMES -> gamesPageIdx
+            else -> appsPageIdx
         }
         if (target == appsPageIdx && appsPagerState.currentPage != 0) {
             appsPagerState.scrollToPage(0)

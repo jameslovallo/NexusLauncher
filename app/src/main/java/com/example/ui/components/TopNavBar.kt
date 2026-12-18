@@ -84,6 +84,7 @@ fun TopNavBar(
     currentTab: MainLibraryTab,
     pagerProgress: (() -> Float)? = null,
     alignEnd: Boolean = false,
+    showTabs: Boolean = true,
     showDateWeather: Boolean = false,
     weatherEnabled: Boolean = false,
     weather: WeatherInfo? = null,
@@ -144,12 +145,14 @@ fun TopNavBar(
                     showFocusEffects = showFocusEffects,
                     focusRequester = firstItemFocusRequester
                 )
-                ExpressiveCapsuleTabs(
-                    currentTab = currentTab,
-                    pagerProgress = pagerProgress,
-                    showFocusEffects = showFocusEffects,
-                    onTabSelected = onTabSelected
-                )
+                if (showTabs) {
+                    ExpressiveCapsuleTabs(
+                        currentTab = currentTab,
+                        pagerProgress = pagerProgress,
+                        showFocusEffects = showFocusEffects,
+                        onTabSelected = onTabSelected
+                    )
+                }
                 SettingsButton(onOpenSettings, showFocusEffects)
             }
         } else if (alignEnd) {
@@ -165,12 +168,14 @@ fun TopNavBar(
                     showFocusEffects = showFocusEffects,
                     focusRequester = firstItemFocusRequester
                 )
-                ExpressiveCapsuleTabs(
-                    currentTab = currentTab,
-                    pagerProgress = pagerProgress,
-                    showFocusEffects = showFocusEffects,
-                    onTabSelected = onTabSelected
-                )
+                if (showTabs) {
+                    ExpressiveCapsuleTabs(
+                        currentTab = currentTab,
+                        pagerProgress = pagerProgress,
+                        showFocusEffects = showFocusEffects,
+                        onTabSelected = onTabSelected
+                    )
+                }
                 SettingsButton(onOpenSettings, showFocusEffects)
             }
         } else {
@@ -179,12 +184,14 @@ fun TopNavBar(
                 showFocusEffects = showFocusEffects,
                 focusRequester = firstItemFocusRequester
             )
-            ExpressiveCapsuleTabs(
-                currentTab = currentTab,
-                pagerProgress = pagerProgress,
-                showFocusEffects = showFocusEffects,
-                onTabSelected = onTabSelected
-            )
+            if (showTabs) {
+                ExpressiveCapsuleTabs(
+                    currentTab = currentTab,
+                    pagerProgress = pagerProgress,
+                    showFocusEffects = showFocusEffects,
+                    onTabSelected = onTabSelected
+                )
+            }
             SettingsButton(onOpenSettings, showFocusEffects)
         }
     }

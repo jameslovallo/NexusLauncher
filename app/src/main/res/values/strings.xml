@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Nexus</string>
+    <string name="games_activity_label">Games</string>
     <string name="accessibility_home_override_description">Returns Nexus to the foreground when you press Home or another launcher opens. Also keeps Nexus out of the Task Switcher. Nexus never reads window content.</string>
 </resources>

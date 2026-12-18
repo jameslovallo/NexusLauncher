@@ -151,6 +151,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Games-only window that can be launched on its own in Android desktop mode. -->
+        <activity
+            android:name=".GamesActivity"
+            android:exported="true"
+            android:label="@string/games_activity_label"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.games"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Required for ShortcutManager.isRequestPinShortcutSupported() while this app
              is the default home app. Other apps (e.g. Moonlight) use it to pin game
              shortcuts; the activity accepts the request and adds it to the library. -->
