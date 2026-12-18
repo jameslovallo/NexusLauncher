@@ -107,7 +107,7 @@ fun FolderContentsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = if (layout == FavoritesLayout.TV_CARDS) 920.dp else BottomSheetDefaults.SheetMaxWidth,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {
@@ -443,7 +443,7 @@ fun FolderPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = if (isTv) 760.dp else BottomSheetDefaults.SheetMaxWidth,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {
@@ -554,7 +554,7 @@ fun FolderPickerSheet(
                                 .tvFocusBorder(rowInteraction, shape = NexusShape.control)
                                 .background(
                                     if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest
                                 )
                                 .clickable(interactionSource = rowInteraction, indication = null) {
                                     onSelectFolder(folder.id)
@@ -627,7 +627,7 @@ fun FolderAppsManageSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = if (isTv) 760.dp else BottomSheetDefaults.SheetMaxWidth,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {

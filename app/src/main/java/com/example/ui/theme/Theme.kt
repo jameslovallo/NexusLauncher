@@ -154,11 +154,13 @@ private fun schemeFromHue(hue: Float, saturation: Float, dark: Boolean): ColorSc
             onTertiary = tone(0.18f, 0.50f, 60f),
             tertiaryContainer = tone(0.31f, 0.55f, 60f),
             onTertiaryContainer = tone(0.92f, 0.40f, 60f),
+            // Legacy background roles mirror surface/onSurface; app code uses the surface roles.
             background = surface,
             onBackground = onSurface,
             surface = surface,
             onSurface = onSurface,
-            surfaceVariant = tone(0.24f, 0.35f),
+            // Deprecated surfaceVariant stays aligned with its replacement, the highest container.
+            surfaceVariant = tone(0.21f, 0.32f),
             onSurfaceVariant = tone(0.80f, 0.25f),
             surfaceTint = tone(0.80f),
             inverseSurface = tone(0.92f, 0.08f),
@@ -195,11 +197,13 @@ private fun schemeFromHue(hue: Float, saturation: Float, dark: Boolean): ColorSc
             onTertiary = Color.White,
             tertiaryContainer = tone(0.90f, 0.40f, 60f),
             onTertiaryContainer = tone(0.18f, 0.55f, 60f),
+            // Legacy background roles mirror surface/onSurface; app code uses the surface roles.
             background = surface,
             onBackground = onSurface,
             surface = surface,
             onSurface = onSurface,
-            surfaceVariant = tone(0.90f, 0.35f),
+            // Deprecated surfaceVariant stays aligned with its replacement, the highest container.
+            surfaceVariant = tone(0.90f, 0.22f),
             onSurfaceVariant = tone(0.30f, 0.40f),
             surfaceTint = tone(0.40f),
             inverseSurface = tone(0.18f, 0.10f),

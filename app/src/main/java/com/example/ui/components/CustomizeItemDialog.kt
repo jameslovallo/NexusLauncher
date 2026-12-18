@@ -278,7 +278,7 @@ fun CustomizeItemDialog(
         onDismissRequest = commitTitleAndDismiss,
         sheetState = sheetState,
         sheetMaxWidth = if (isWideSheetScreen) 900.dp else BottomSheetDefaults.SheetMaxWidth,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {
@@ -855,7 +855,7 @@ fun CustomizeItemDialog(
                                             .background(
                                                 when {
                                                     isSelected -> MaterialTheme.colorScheme.primaryContainer
-                                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                                 }
                                             )
                                             .border(
@@ -903,7 +903,7 @@ fun CustomizeItemDialog(
                                 .weight(0.58f)
                                 .fillMaxHeight()
                                 .clip(NexusShape.card)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .padding(12.dp)
                                 .testTag("customize_right_column")
                         ) {
@@ -923,7 +923,7 @@ fun CustomizeItemDialog(
                         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
                         ScrollableTabRow(
                             selectedTabIndex = selectedIndex,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = MaterialTheme.colorScheme.primary,
                             edgePadding = 0.dp,
                             divider = {},
@@ -953,7 +953,7 @@ fun CustomizeItemDialog(
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .clip(NexusShape.card)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .padding(12.dp)
                                 .testTag("customize_right_column")
                         ) {
@@ -991,7 +991,7 @@ private fun IconPackOptionCard(
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(NexusShape.control)
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
                 width = if (isFocused || isSelected) 2.5.dp else 1.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary

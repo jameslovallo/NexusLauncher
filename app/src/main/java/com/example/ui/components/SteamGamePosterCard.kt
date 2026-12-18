@@ -142,7 +142,7 @@ fun SteamGamePosterCard(
                     }
                 )
                 .clip(PosterCardShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .then(
                     if (borderWidth > 0.dp) {
                         Modifier.border(
@@ -211,7 +211,7 @@ fun SteamGamePosterCard(
                             Brush.verticalGradient(
                                 listOf(
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                    MaterialTheme.colorScheme.surfaceVariant
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
                             )
                         ),

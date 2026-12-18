@@ -47,7 +47,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -264,18 +263,9 @@ private fun ExpressiveCapsuleTabs(
     val slotWidthPx = with(density) { slotWidth.toPx() }
 
     val colorScheme = MaterialTheme.colorScheme
-    val isLightSurface = colorScheme.surface.luminance() > 0.5f
-    // Raised one tonal step above surfaceBright so the capsule lifts cleanly across all views.
-    val capsuleContainerColor = if (isLightSurface) {
-        colorScheme.surfaceBright
-    } else {
-        lerp(colorScheme.surfaceBright, colorScheme.surfaceTint, 0.12f)
-    }
-    val indicatorFillColor = if (isLightSurface) {
-        colorScheme.secondaryContainer
-    } else {
-        lerp(colorScheme.secondaryContainer, colorScheme.onSecondaryContainer, 0.16f)
-    }
+    // Navigation chrome uses surfaceContainer so it separates from the scrolling surface body.
+    val capsuleContainerColor = colorScheme.surfaceContainer
+    val indicatorFillColor = colorScheme.secondaryContainer
 
     Box(
         modifier = Modifier
@@ -458,18 +448,11 @@ internal fun resolveCapsuleIconTint(
     focused: Boolean
 ): Color {
     if (focused) return colorScheme.primary
-    val isLightSurface = colorScheme.surface.luminance() > 0.5f
-    val inactiveTint = if (isLightSurface) {
-        colorScheme.onSurface
-    } else {
-        lerp(colorScheme.onSurface, Color.White, 0.18f)
-    }
-    val activeTint = if (isLightSurface) {
-        colorScheme.onSecondaryContainer
-    } else {
-        lerp(colorScheme.onSecondaryContainer, Color.White, 0.55f)
-    }
-    return lerp(inactiveTint, activeTint, closeness.coerceIn(0f, 1f))
+    return lerp(
+        colorScheme.onSurface,
+        colorScheme.onSecondaryContainer,
+        closeness.coerceIn(0f, 1f)
+    )
 }
 
 @Composable

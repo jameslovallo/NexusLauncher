@@ -1452,7 +1452,7 @@ fun WidgetsPage(
                     .fillMaxWidth()
                     .height(WIDGET_RESIZE_OUTLINE_WIDTH)
                     .clip(RoundedCornerShape(WIDGET_RESIZE_OUTLINE_WIDTH / 2))
-                    .background(Color.White)
+                    .background(MaterialTheme.colorScheme.primary)
                     .zIndex(18f)
                     .testTag("widget_drop_indicator")
             )
@@ -1978,7 +1978,7 @@ private fun Modifier.widgetDragSource(
     val currentOnGestureDown by rememberUpdatedState(onGestureDown)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentCanDrag by rememberUpdatedState(canDrag)
-    val shadowColor = Color.Black.copy(alpha = 0.22f)
+    val shadowColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f)
     val shadowStroke = borderColor.copy(alpha = 0.95f)
     return this.dragAndDropSource(
         drawDragDecoration = {
@@ -2051,7 +2051,7 @@ private fun WidgetResizeOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .border(WIDGET_RESIZE_OUTLINE_WIDTH, Color.White, shape)
+                .border(WIDGET_RESIZE_OUTLINE_WIDTH, MaterialTheme.colorScheme.primary, shape)
                 .testTag("widget_resize_outline_$appWidgetId")
         )
         if (canResizeHeight) {
@@ -2141,7 +2141,8 @@ private fun WidgetResizeHandle(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
             shadowElevation = 6.dp,
             modifier = Modifier
                 .offset(x = dotOffset.x, y = dotOffset.y)
@@ -2550,8 +2551,8 @@ fun WidgetPickerModal(
         modifier = Modifier
             .fillMaxSize()
             .testTag("widget_picker_modal"),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -2579,7 +2580,7 @@ fun WidgetPickerModal(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onBackground,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -2588,7 +2589,7 @@ fun WidgetPickerModal(
                         text = "Widgets",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -2692,7 +2693,7 @@ private fun WidgetAppGroupCard(
     val appIcon = rememberAppIconBitmap(group.appPackage)
     Card(
         shape = NexusShape.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("widget_app_group_${group.appPackage}")

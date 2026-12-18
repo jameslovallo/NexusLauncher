@@ -162,8 +162,8 @@ fun AddContentModal(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -216,7 +216,7 @@ fun AddContentModal(
                             } else {
                                 "Back"
                             },
-                            tint = MaterialTheme.colorScheme.onBackground,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -231,7 +231,7 @@ fun AddContentModal(
                         },
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -862,7 +862,7 @@ internal fun AddGfnSearchView(
                                     .fillMaxWidth()
                                     .aspectRatio(2f / 3f),
                                 shape = NexusShape.control,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     val artUrl = gfnGame.posterUrl ?: gfnGame.heroBannerUrl
@@ -1209,7 +1209,7 @@ private fun LunaPosterOptionItem(
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
             shape = NexusShape.control,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val artUrl = resolvedPoster ?: game.heroBannerUrl

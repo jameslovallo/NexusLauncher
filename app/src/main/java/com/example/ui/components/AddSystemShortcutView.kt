@@ -446,7 +446,12 @@ internal fun AddSystemShortcutView(
                                     modifier = Modifier
                                         .tvFocusBorder(homeSettingsInteraction, shape = NexusShape.control)
                                 ) {
-                                    Text("Home App", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "Home App",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
                                 }
                             }
                         }
@@ -502,7 +507,7 @@ private fun SystemShortcutAppRow(
             containerColor = if (isFocused) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.surfaceContainerLow
             }
         ),
         border = BorderStroke(
@@ -583,7 +588,7 @@ private fun SystemShortcutItemRow(
             containerColor = if (isFocused) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.surfaceContainerLow
             }
         ),
         border = BorderStroke(

@@ -935,7 +935,7 @@ fun FavoriteActionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {
@@ -1022,7 +1022,7 @@ fun EditFavoritesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {
@@ -1089,7 +1089,7 @@ fun EditFavoritesSheet(
                                 .clip(NexusShape.control)
                                 .background(
                                     if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest
                                 )
                                 .pointerInput(item.id) {
                                     detectDragGesturesAfterLongPress(
@@ -1284,7 +1284,7 @@ private fun FavoriteActionRow(
                 .clip(NexusShape.control)
                 .background(
                     if (isDestructive) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.surfaceContainerHighest
                 ),
             contentAlignment = Alignment.Center
         ) {

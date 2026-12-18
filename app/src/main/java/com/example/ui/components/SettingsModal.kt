@@ -323,8 +323,8 @@ fun SettingsModal(
     // extends edge to edge without moving the controls under the system bars.
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -361,7 +361,7 @@ fun SettingsModal(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onBackground,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -370,7 +370,7 @@ fun SettingsModal(
                         text = "Settings",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -1277,8 +1277,8 @@ private fun TvDriveDeviceAuthDialog(
     ) {
         Surface(
             shape = NexusShape.card,
-            tonalElevation = 8.dp,
-            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1341,6 +1341,7 @@ private fun QrCodeCard(
     bitmap: ImageBitmap,
     modifier: Modifier = Modifier
 ) {
+    // QR scanning needs true black-on-white contrast, so this stays outside the theme roles.
     Surface(
         shape = NexusShape.card,
         color = Color.White,
@@ -1404,7 +1405,7 @@ private fun DeviceAuthInstructionsColumn(
         Spacer(modifier = Modifier.height(6.dp))
         Surface(
             shape = NexusShape.control,
-            color = MaterialTheme.colorScheme.surfaceVariant
+            color = MaterialTheme.colorScheme.surfaceContainerHighest
         ) {
             Text(
                 text = session.userCode,
@@ -1482,7 +1483,7 @@ private fun SettingsSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
@@ -1544,7 +1545,7 @@ private fun IconPackRow(
             .clip(NexusShape.control)
             .background(
                 if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
             )
             .border(
                 width = if (isFocused || isSelected) 2.dp else 0.dp,
@@ -1561,7 +1562,7 @@ private fun IconPackRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
             if (!iconUrl.isNullOrBlank()) {
@@ -1622,7 +1623,7 @@ private fun HiddenItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(NexusShape.control)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(
                 if (isFocused) {
                     Modifier.border(2.dp, MaterialTheme.colorScheme.primary, NexusShape.control)
@@ -1643,7 +1644,7 @@ private fun HiddenItemRow(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
                 if (!imageUrl.isNullOrBlank()) {
@@ -1708,7 +1709,7 @@ private fun ThemeStyleCard(
         interactionSource = interactionSource,
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant
+            else MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         shape = NexusShape.control,
         modifier = modifier
@@ -1778,7 +1779,7 @@ private fun FavoritesLayoutCard(
         interactionSource = interactionSource,
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant
+            else MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         shape = NexusShape.control,
         modifier = modifier

@@ -110,9 +110,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -731,17 +729,16 @@ fun DashboardScreen(
         { app: GameItem -> viewModel.setFocusedItem(app.id) }
     }
 
-    val appsScrimColor = MaterialTheme.colorScheme.background
+    val appsScrimColor = MaterialTheme.colorScheme.surface
     val gamesScrimColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    // A more saturated variant of the same Monet tonal surface. In dark themes we push the
-    // tone toward black so light bar icons stay legible; in light themes we push it toward
-    // white for the mirrored effect under the dark bar icons.
-    val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val topBarGradientColor = if (lightSurface) {
-        lerp(gamesScrimColor, Color.White, 0.55f)
-    } else {
-        lerp(gamesScrimColor, Color.Black, 0.55f)
-    }
+    // A more saturated variant of the same tonal surface. Push it toward the lowest
+    // container tone (white in light themes, near-black in dark themes) so bar icons stay
+    // legible while still resolving from the Material colour roles.
+    val topBarGradientColor = lerp(
+        gamesScrimColor,
+        MaterialTheme.colorScheme.surfaceContainerLowest,
+        0.55f
+    )
     // Extend the backdrop past the bar so the fade reads as a tall scrim instead of a
     // narrow strip tucked behind the controls.
     val topBarGradientExtraHeight = 56.dp

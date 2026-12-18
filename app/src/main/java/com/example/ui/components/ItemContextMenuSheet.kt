@@ -34,9 +34,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,7 +98,7 @@ fun ItemContextMenuSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = if (isTv) 680.dp else BottomSheetDefaults.SheetMaxWidth,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = NexusShape.sheet
     ) {
@@ -215,9 +215,9 @@ fun ItemContextMenuSheet(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Button(
+                FilledTonalButton(
                     onClick = onDelete,
-                    colors = ButtonDefaults.buttonColors(
+                    colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     ),
@@ -264,8 +264,8 @@ internal fun ContextMenuHeaderBar(
     val headerFocused by headerInteractionSource.collectIsFocusedAsState()
     val headerBackground by animateColorAsState(
         targetValue = when {
-            headerPressed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-            headerFocused -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            headerPressed -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
+            headerFocused -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
             else -> Color.Transparent
         },
         label = "context_menu_header_background"
@@ -312,7 +312,7 @@ internal fun ContextMenuHeaderBar(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!previewImage.isNullOrBlank()) {
@@ -408,7 +408,7 @@ private fun ContextMenuItemRow(
                 .clip(NexusShape.control)
                 .background(
                     if (isDestructive) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.surfaceContainerHighest
                 ),
             contentAlignment = Alignment.Center
         ) {

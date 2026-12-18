@@ -80,9 +80,9 @@ import com.example.ui.theme.NexusText
 /**
  * Shared Material 3 Expressive building blocks for every secondary screen and overlay.
  *
- * All of these intentionally resolve colour from `MaterialTheme.colorScheme.primary`,
- * `surfaceContainer` and the pale pink `error` family only, so no screen introduces its
- * own accent or one-off corner radius.
+ * All of these intentionally resolve colour from the Material 3 roles only — `primary`,
+ * the `surfaceContainer*` tonal range and the pale pink `error` family — so no screen
+ * introduces its own accent or one-off corner radius.
  */
 
 /** Compact screen header used by Discover, Settings and the widget picker. */
@@ -115,7 +115,7 @@ fun NexusScreenHeader(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = backContentDescription,
-                    tint = MaterialTheme.colorScheme.onBackground,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -126,7 +126,7 @@ fun NexusScreenHeader(
                 text = title,
                 fontSize = NexusText.screenTitle,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -227,7 +227,7 @@ fun NexusSection(
         modifier = modifier
             .fillMaxWidth()
             .clip(NexusShape.card)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
@@ -437,7 +437,7 @@ fun NexusOptionCard(
             containerColor = if (isFocused) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.surfaceContainerLow
             }
         ),
         border = BorderStroke(
@@ -607,7 +607,7 @@ fun NexusSecondaryButton(
         enabled = enabled,
         interactionSource = interaction,
         shape = NexusShape.control,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         contentPadding = PaddingValues(horizontal = NexusSpacing.screen, vertical = NexusSpacing.sm),
         modifier = modifier
             .heightIn(min = NexusSize.controlHeight)
