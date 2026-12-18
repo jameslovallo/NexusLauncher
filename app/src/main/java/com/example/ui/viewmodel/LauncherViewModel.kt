@@ -847,10 +847,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (_manageFolderId.value == item.id) _manageFolderId.value = null
             } else if (
                 item.type == GameType.INSTALLED_APP &&
-                !item.isGame &&
                 !item.packageName.isNullOrBlank()
             ) {
-                // Native apps in the Apps tab get the system uninstall prompt. Leave the
+                // Native apps and native games get the system uninstall prompt. Leave the
                 // row in place until the package-removal callback confirms the app is
                 // actually gone, so cancelling the prompt keeps the tile in the library.
                 item.packageName?.let { installedAppsManager.uninstallApp(it) }

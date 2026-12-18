@@ -34,9 +34,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -205,7 +203,7 @@ fun ItemContextMenuSheet(
                 // Explicit destructive action: uninstall a native app, delete a folder/shortcut,
                 // or remove a game tile from the library. Hidden for protected/system apps.
                 val isNativeApp = item.type == GameType.INSTALLED_APP &&
-                    !item.isGame && !item.packageName.isNullOrBlank()
+                    !item.packageName.isNullOrBlank()
                 val deleteLabel = when {
                     isFolder -> "Delete folder"
                     isNativeApp -> "Uninstall app"
@@ -213,30 +211,13 @@ fun ItemContextMenuSheet(
                     else -> "Delete shortcut"
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                FilledTonalButton(
+                ContextMenuItemRow(
+                    icon = Icons.Default.Delete,
+                    title = deleteLabel,
                     onClick = onDelete,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ),
-                    shape = NexusShape.control,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("context_menu_delete")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = deleteLabel,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    isDestructive = true,
+                    testTag = "context_menu_delete"
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
