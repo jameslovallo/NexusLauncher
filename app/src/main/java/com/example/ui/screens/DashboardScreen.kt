@@ -1499,6 +1499,7 @@ fun DashboardScreen(
                         onAppLongClick = onAppLongClick,
                         onAppFocus = onAppFocus,
                         onCustomizeFolder = { viewModel.openEditCustomizer(openFolder) },
+                        onRenameFolder = { newTitle -> viewModel.renameItem(openFolder.id, newTitle) },
                         onManageFolderApps = { viewModel.openManageFolderApps(openFolder.id) },
                         onDismiss = { viewModel.closeFolder() },
                         configuredColumns = if (isTelevision) appGridColumns else 0

@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -65,9 +66,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,6 +98,7 @@ fun FolderContentsSheet(
     onAppClick: (GameItem) -> Unit,
     onAppLongClick: (GameItem) -> Unit,
     onCustomizeFolder: () -> Unit,
+    onRenameFolder: ((String) -> Unit)? = null,
     onManageFolderApps: () -> Unit,
     onDismiss: () -> Unit,
     onAppFocus: (GameItem) -> Unit = {},
@@ -102,6 +109,40 @@ fun FolderContentsSheet(
     val itemFocusRequesters = remember(apps.size) { List(apps.size) { FocusRequester() } }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    val canEditTitle = onRenameFolder != null
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var isEditingTitle by remember(folder.id) { mutableStateOf(false) }
+    var titleValue by remember(folder.id) { mutableStateOf(TextFieldValue(folder.title)) }
+    var titleHadFocus by remember(folder.id) { mutableStateOf(false) }
+    val titleFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(folder.id, folder.title) {
+        if (!isEditingTitle) {
+            titleValue = TextFieldValue(folder.title)
+        }
+    }
+    LaunchedEffect(isEditingTitle) {
+        if (isEditingTitle) {
+            titleValue = TextFieldValue(
+                text = folder.title,
+                selection = TextRange(0, folder.title.length)
+            )
+            withFrameNanos { }
+            runCatching { titleFocusRequester.requestFocus() }
+        } else {
+            titleHadFocus = false
+        }
+    }
+    val commitTitle = {
+        if (isEditingTitle) {
+            val trimmed = titleValue.text.trim()
+            if (trimmed.isNotBlank() && trimmed != folder.title) {
+                onRenameFolder?.invoke(trimmed)
+            }
+            isEditingTitle = false
+            keyboardController?.hide()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -130,31 +171,80 @@ fun FolderContentsSheet(
                     .padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val headerInteraction = remember { MutableInteractionSource() }
                 val manageInteraction = remember { MutableInteractionSource() }
                 val closeInteraction = remember { MutableInteractionSource() }
 
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(NexusShape.card)
-                        .tvFocusBorder(headerInteraction, shape = NexusShape.card)
-                        .clickable(interactionSource = headerInteraction, indication = null, onClick = onCustomizeFolder)
                         .padding(vertical = 4.dp, horizontal = 4.dp)
                         .testTag("folder_sheet_header"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppIcon(app = folder, size = 44.dp)
+                    val iconInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(NexusShape.card)
+                            .tvFocusBorder(iconInteraction, shape = NexusShape.card)
+                            .clickable(
+                                interactionSource = iconInteraction,
+                                indication = null,
+                                onClick = onCustomizeFolder
+                            )
+                            .testTag("folder_sheet_icon"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AppIcon(app = folder, size = 44.dp)
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = folder.title,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (canEditTitle && isEditingTitle) {
+                            BasicTextField(
+                                value = titleValue,
+                                onValueChange = { titleValue = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { commitTitle() }),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(titleFocusRequester)
+                                    .onFocusChanged { state ->
+                                        if (state.isFocused) {
+                                            titleHadFocus = true
+                                        } else if (titleHadFocus && isEditingTitle) {
+                                            commitTitle()
+                                        }
+                                    }
+                                    .testTag("folder_sheet_title_input")
+                            )
+                        } else {
+                            Text(
+                                text = folder.title,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(NexusShape.control)
+                                    .then(
+                                        if (canEditTitle) {
+                                            Modifier.clickable { isEditingTitle = true }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .testTag("folder_sheet_title")
+                            )
+                        }
                         Text(
                             text = "${apps.size} app${if (apps.size == 1) "" else "s"}",
                             fontSize = 12.sp,
