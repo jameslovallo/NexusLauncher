@@ -415,13 +415,13 @@ class WidgetsLayoutAndCapsuleTest {
 
         composeRule.onNodeWithText("Apps").assertDoesNotExist()
         composeRule.onNodeWithText("Games").assertDoesNotExist()
-        composeRule.onNodeWithText("TV").assertDoesNotExist()
+        composeRule.onNodeWithText("Widgets").assertDoesNotExist()
 
         val capsuleBounds = composeRule.onNodeWithTag("nav_capsule_switcher").getUnclippedBoundsInRoot()
         val capsuleHeight = capsuleBounds.bottom.value - capsuleBounds.top.value
         assertEquals(36f, capsuleHeight, 0.5f)
 
-        val widgetsBounds = composeRule.onNodeWithTag("tab_tv").getUnclippedBoundsInRoot()
+        val widgetsBounds = composeRule.onNodeWithTag("tab_widgets").getUnclippedBoundsInRoot()
         val appsBounds = composeRule.onNodeWithTag("tab_apps").getUnclippedBoundsInRoot()
         val gamesBounds = composeRule.onNodeWithTag("tab_games").getUnclippedBoundsInRoot()
         assertTrue(widgetsBounds.left < appsBounds.left)

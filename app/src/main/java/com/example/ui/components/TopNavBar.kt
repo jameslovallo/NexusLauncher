@@ -249,6 +249,7 @@ private fun ExpressiveCapsuleTabs(
     showFocusEffects: Boolean,
     onTabSelected: (MainLibraryTab) -> Unit
 ) {
+    val isTelevision = isTelevisionMode()
     val maxIndex = (MainLibraryTab.entries.size - 1).toFloat()
     val fallbackProgress by animateFloatAsState(
         targetValue = currentTab.ordinal.toFloat(),
@@ -336,17 +337,18 @@ private fun ExpressiveCapsuleTabs(
                 .padding(horizontal = capsulePadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // The left tab shows recent content on TVs and widgets everywhere else.
             CapsuleTabButton(
                 index = MainLibraryTab.TV.ordinal,
                 resolvedProgress = resolvedProgress,
-                activeIcon = Icons.Filled.Theaters,
-                inactiveIcon = Icons.Outlined.Theaters,
-                contentDescription = "TV",
+                activeIcon = if (isTelevision) Icons.Filled.Theaters else ViewGridPlusRoundedIcon,
+                inactiveIcon = if (isTelevision) Icons.Outlined.Theaters else ViewGridPlusOutlineRoundedIcon,
+                contentDescription = if (isTelevision) "TV" else "Widgets",
                 isSelected = currentTab == MainLibraryTab.TV,
                 showFocusEffects = showFocusEffects,
                 focusRingHeight = indicatorHeight,
                 onClick = { onTabSelected(MainLibraryTab.TV) },
-                testTag = "tab_tv",
+                testTag = if (isTelevision) "tab_tv" else "tab_widgets",
                 modifier = Modifier.width(slotWidth).fillMaxHeight()
             )
             CapsuleTabButton(

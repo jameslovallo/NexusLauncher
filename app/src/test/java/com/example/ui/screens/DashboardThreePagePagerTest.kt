@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.MainActivity
+import com.example.TvTestApplication
 import com.example.data.local.AppDatabase
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
@@ -69,19 +71,21 @@ class DashboardThreePagePagerTest {
     }
 
     @Test
-    fun `dashboard starts on middle Apps page and switches left to TV and right to Games`() {
+    fun `dashboard starts on middle Apps page and switches left to Widgets and right to Games`() {
         composeRule.waitForIdle()
         val vm = ViewModelProvider(composeRule.activity)[LauncherViewModel::class.java]
         assertEquals(MainLibraryTab.APPS, vm.currentTab.value)
         composeRule.onNodeWithTag("favorites_clock").assertIsDisplayed()
 
-        // Navigate left to TV
-        composeRule.onNodeWithTag("tab_tv").performClick()
+        // Navigate left to Widgets on a non-TV device
+        composeRule.onNodeWithTag("tab_widgets").performClick()
         composeRule.waitForIdle()
         assertEquals(MainLibraryTab.TV, vm.currentTab.value)
-        composeRule.onNodeWithTag("tv_recent_page", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("widgets_page", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("widgets_add_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("tv_recent_page", useUnmergedTree = true).assertDoesNotExist()
 
-        val widgetsBounds = composeRule.onNodeWithTag("tab_tv").getUnclippedBoundsInRoot()
+        val widgetsBounds = composeRule.onNodeWithTag("tab_widgets").getUnclippedBoundsInRoot()
         val indicatorBounds = composeRule.onNodeWithTag("nav_capsule_indicator").getUnclippedBoundsInRoot()
         assertEquals(
             (widgetsBounds.left.value + widgetsBounds.right.value) / 2f,
@@ -89,7 +93,7 @@ class DashboardThreePagePagerTest {
             2f
         )
 
-        // Controller RB steps TV -> APPS -> GAMES, and LB steps GAMES -> APPS -> TV
+        // Controller RB steps Widgets -> APPS -> GAMES, and LB steps GAMES -> APPS -> Widgets
         composeRule.runOnIdle { assertTrue(vm.onControllerAction(ControllerAction.NEXT_TAB_RB)) }
         composeRule.waitForIdle()
         assertEquals(MainLibraryTab.APPS, vm.currentTab.value)
@@ -106,5 +110,18 @@ class DashboardThreePagePagerTest {
         composeRule.runOnIdle { assertTrue(vm.onControllerAction(ControllerAction.PREV_TAB_LB)) }
         composeRule.waitForIdle()
         assertEquals(MainLibraryTab.TV, vm.currentTab.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-television-xhdpi", application = TvTestApplication::class)
+    fun `tv dashboard shows recent content page instead of widgets`() {
+        composeRule.waitForIdle()
+        val vm = ViewModelProvider(composeRule.activity)[LauncherViewModel::class.java]
+
+        composeRule.onNodeWithTag("tab_tv").performClick()
+        composeRule.waitForIdle()
+        assertEquals(MainLibraryTab.TV, vm.currentTab.value)
+        composeRule.onNodeWithTag("tv_recent_page", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("widgets_page", useUnmergedTree = true).assertDoesNotExist()
     }
 }

@@ -81,6 +81,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class MainLibraryTab {
+    /** Left tab: recent content on TVs, the Widgets page on all other devices. */
     TV,
     APPS,
     GAMES
