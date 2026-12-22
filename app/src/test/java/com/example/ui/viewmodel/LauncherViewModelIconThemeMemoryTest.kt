@@ -121,7 +121,6 @@ class LauncherViewModelIconThemeMemoryTest {
         viewModel.applyItemPoster(
             id = spotify.id,
             newTitle = spotify.title,
-            isNsfwSlot = false,
             artworkUrl = "https://example.com/default-spotify.png"
         )
         viewModel.closeEditCustomizer()
@@ -151,7 +150,6 @@ class LauncherViewModelIconThemeMemoryTest {
         viewModel.applyItemPoster(
             id = chrome.id,
             newTitle = chrome.title,
-            isNsfwSlot = false,
             artworkUrl = "https://example.com/pack-chrome.png"
         )
         viewModel.closeEditCustomizer()

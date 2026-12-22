@@ -175,7 +175,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _steamGridDbApiKey = MutableStateFlow(prefs.getString("sgdb_api_key", ""))
     val steamGridDbApiKey: StateFlow<String?> = _steamGridDbApiKey.asStateFlow()
 
-    // Adult artwork is only fetched and shown on posters when explicitly enabled in Settings.
+    // NSFW artwork is only included in poster search results when enabled in Settings.
     private val _steamGridDbIncludeNsfw = MutableStateFlow(
         prefs.getBoolean("sgdb_include_nsfw", false)
     )
@@ -909,78 +909,93 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _iconPackIconsLoading.value = false
     }
 
+    /** Renames an item from the context menu title field without opening a sheet. */
+    fun renameItem(id: String, newTitle: String) {
+        val resolvedTitle = newTitle.trim()
+        if (resolvedTitle.isBlank()) return
+        val current = _contextMenuItem.value?.takeIf { it.id == id }
+            ?: _favoriteActionItem.value?.takeIf { it.id == id }
+            ?: _editingItem.value?.takeIf { it.id == id }
+            ?: allItems.value.firstOrNull { it.id == id }
+            ?: return
+        if (resolvedTitle == current.title) return
+        iconPackStore.saveBaseTitleIfUnset(id, current.title)
+        _contextMenuItem.value?.takeIf { it.id == id }?.let {
+            _contextMenuItem.value = it.copy(title = resolvedTitle, isCustomized = true)
+        }
+        _favoriteActionItem.value?.takeIf { it.id == id }?.let {
+            _favoriteActionItem.value = it.copy(title = resolvedTitle, isCustomized = true)
+        }
+        _editingItem.value?.takeIf { it.id == id }?.let {
+            _editingItem.value = it.copy(title = resolvedTitle, isCustomized = true)
+        }
+        viewModelScope.launch {
+            repository.updateTitle(id, resolvedTitle)
+        }
+    }
+
     fun applyItemTitle(id: String, newTitle: String) {
         val current = _editingItem.value?.takeIf { it.id == id } ?: return
         val resolvedTitle = newTitle.trim().ifBlank { current.title }
         if (resolvedTitle == current.title) return
+        iconPackStore.saveBaseTitleIfUnset(id, current.title)
         _editingItem.value = current.copy(title = resolvedTitle, isCustomized = true)
         viewModelScope.launch {
             repository.updateTitle(id, resolvedTitle)
         }
     }
 
-    fun applyItemPoster(id: String, newTitle: String, isNsfwSlot: Boolean, artworkUrl: String?) {
+    fun applyItemPoster(id: String, newTitle: String, artworkUrl: String?) {
         val current = _editingItem.value?.takeIf { it.id == id } ?: return
         val resolvedTitle = newTitle.trim().ifBlank { current.title }
         val sanitizedUrl = artworkUrl?.trim()?.ifBlank { null }
-        if (current.isGame && isNsfwSlot) {
+        val updatedPoster = if (current.isGame) sanitizedUrl else current.posterUrl
+        if (current.isGame) {
             _editingItem.value = current.copy(
                 title = resolvedTitle,
-                nsfwPosterUrl = sanitizedUrl,
+                posterUrl = updatedPoster,
                 isCustomized = true
             )
             viewModelScope.launch {
-                repository.updateTitleAndNsfwPoster(id, resolvedTitle, sanitizedUrl)
+                repository.updateTitleAndArtwork(id, resolvedTitle, updatedPoster, current.iconUrl)
             }
         } else {
-            val updatedPoster = if (current.isGame) sanitizedUrl else current.posterUrl
-            if (current.isGame) {
-                _editingItem.value = current.copy(
-                    title = resolvedTitle,
-                    posterUrl = updatedPoster,
-                    isCustomized = true
-                )
-                viewModelScope.launch {
-                    repository.updateTitleAndArtwork(id, resolvedTitle, updatedPoster, current.iconUrl)
-                }
+            val activePack = _selectedIconPack.value
+            iconPackStore.saveBaseIconUrlIfUnset(id, current.iconUrl)
+            if (sanitizedUrl != null) {
+                iconPackStore.setCustomUrlOverride(activePack, id, sanitizedUrl)
             } else {
-                val activePack = _selectedIconPack.value
-                iconPackStore.saveBaseIconUrlIfUnset(id, current.iconUrl)
-                if (sanitizedUrl != null) {
-                    iconPackStore.setCustomUrlOverride(activePack, id, sanitizedUrl)
-                } else {
-                    iconPackStore.removeCustomUrlOverride(activePack, id)
-                }
-                _selectedPackOverrides.value =
-                    activePack?.let { iconPackStore.getOverridesForPack(it) }.orEmpty()
-                _selectedCustomUrlOverrides.value = iconPackStore.getCustomUrlOverrides(activePack)
+                iconPackStore.removeCustomUrlOverride(activePack, id)
+            }
+            _selectedPackOverrides.value =
+                activePack?.let { iconPackStore.getOverridesForPack(it) }.orEmpty()
+            _selectedCustomUrlOverrides.value = iconPackStore.getCustomUrlOverrides(activePack)
 
-                viewModelScope.launch {
-                    iconThemeMutex.withLock {
-                        val resolvedIcon = sanitizedUrl ?: baseIconUrlFor(current)
-                        _editingItem.value?.takeIf { it.id == id }?.let { latest ->
-                            _editingItem.value = latest.copy(
-                                title = resolvedTitle,
-                                posterUrl = updatedPoster,
-                                iconUrl = resolvedIcon,
-                                isCustomized = true
-                            )
+            viewModelScope.launch {
+                iconThemeMutex.withLock {
+                    val resolvedIcon = sanitizedUrl ?: baseIconUrlFor(current)
+                    _editingItem.value?.takeIf { it.id == id }?.let { latest ->
+                        _editingItem.value = latest.copy(
+                            title = resolvedTitle,
+                            posterUrl = updatedPoster,
+                            iconUrl = resolvedIcon,
+                            isCustomized = true
+                        )
+                    }
+                    repository.updateTitleAndArtwork(id, resolvedTitle, updatedPoster, resolvedIcon)
+                    if (sanitizedUrl != null && _selectedIconPack.value == activePack) {
+                        val updatedMap = _themedAppIcons.value.toMutableMap()
+                        updatedMap[id] = sanitizedUrl
+                        if (current.type == GameType.INSTALLED_APP && !current.packageName.isNullOrBlank()) {
+                            updatedMap[current.packageName] = sanitizedUrl
                         }
-                        repository.updateTitleAndArtwork(id, resolvedTitle, updatedPoster, resolvedIcon)
-                        if (sanitizedUrl != null && _selectedIconPack.value == activePack) {
-                            val updatedMap = _themedAppIcons.value.toMutableMap()
-                            updatedMap[id] = sanitizedUrl
-                            if (current.type == GameType.INSTALLED_APP && !current.packageName.isNullOrBlank()) {
-                                updatedMap[current.packageName] = sanitizedUrl
-                            }
-                            _themedAppIcons.value = updatedMap
-                            iconPackStore.saveCachedIconMap(activePack, updatedMap)
-                        } else if (_selectedIconPack.value == activePack) {
-                            if (activePack != null) {
-                                applyAndLoadIconPackLocked(activePack)
-                            } else {
-                                applyAndLoadDefaultThemeLocked()
-                            }
+                        _themedAppIcons.value = updatedMap
+                        iconPackStore.saveCachedIconMap(activePack, updatedMap)
+                    } else if (_selectedIconPack.value == activePack) {
+                        if (activePack != null) {
+                            applyAndLoadIconPackLocked(activePack)
+                        } else {
+                            applyAndLoadDefaultThemeLocked()
                         }
                     }
                 }
@@ -988,21 +1003,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Toggles the logo-over-poster overlay for the safe or adult artwork slot. */
+    /** Toggles the logo-over-poster overlay. */
     fun setItemLogoOverlay(
         id: String,
         newTitle: String,
-        isNsfwSlot: Boolean,
         enabled: Boolean
     ) {
         val current = _editingItem.value?.takeIf { it.id == id } ?: return
         val resolvedTitle = newTitle.trim().ifBlank { current.title }
-        val existingLogo = if (isNsfwSlot) current.nsfwLogoUrl else current.logoUrl
-        _editingItem.value = if (isNsfwSlot) {
-            current.copy(title = resolvedTitle, overlayNsfwLogo = enabled, isCustomized = true)
-        } else {
-            current.copy(title = resolvedTitle, overlayLogo = enabled, isCustomized = true)
-        }
+        val existingLogo = current.logoUrl
+        _editingItem.value = current.copy(
+            title = resolvedTitle,
+            overlayLogo = enabled,
+            isCustomized = true
+        )
         viewModelScope.launch {
             val logoUrl = if (enabled) {
                 SteamGridDbService.findLogoForGame(resolvedTitle, _steamGridDbApiKey.value)
@@ -1012,37 +1026,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             val latest = _editingItem.value
             if (latest != null && latest.id == id) {
-                _editingItem.value = if (isNsfwSlot) {
-                    latest.copy(nsfwLogoUrl = logoUrl)
-                } else {
-                    latest.copy(logoUrl = logoUrl)
-                }
+                _editingItem.value = latest.copy(logoUrl = logoUrl)
             }
-            if (isNsfwSlot) {
-                repository.updateTitleAndNsfwOverlay(id, resolvedTitle, enabled, logoUrl)
-            } else {
-                repository.updateTitleAndLogoOverlay(id, resolvedTitle, enabled, logoUrl)
-            }
+            repository.updateTitleAndLogoOverlay(id, resolvedTitle, enabled, logoUrl)
         }
     }
 
-    fun updateItemLogoUrl(id: String, isNsfwSlot: Boolean, logoUrl: String?) {
+    fun updateItemLogoUrl(id: String, logoUrl: String?) {
         val current = _editingItem.value?.takeIf { it.id == id }
         if (current != null) {
-            val existing = if (isNsfwSlot) current.nsfwLogoUrl else current.logoUrl
-            if (existing == logoUrl) return
-            _editingItem.value = if (isNsfwSlot) {
-                current.copy(nsfwLogoUrl = logoUrl)
-            } else {
-                current.copy(logoUrl = logoUrl)
-            }
+            if (current.logoUrl == logoUrl) return
+            _editingItem.value = current.copy(logoUrl = logoUrl)
         }
         viewModelScope.launch {
-            if (isNsfwSlot) {
-                repository.updateNsfwLogoUrl(id, logoUrl)
-            } else {
-                repository.updateLogoUrl(id, logoUrl)
-            }
+            repository.updateLogoUrl(id, logoUrl)
         }
     }
 
@@ -1388,6 +1385,77 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         applyAndLoadDefaultThemeLocked()
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun resolveDefaultTitle(item: GameItem): String? {
+        iconPackStore.getBaseTitle(item.id)?.let { return it }
+        if (item.type == GameType.INSTALLED_APP) {
+            val pkg = item.packageName?.takeIf { it.isNotBlank() } ?: return null
+            return runCatching { installedAppsManager.getInstalledApp(pkg)?.title }.getOrNull()
+        }
+        return null
+    }
+
+    /** True when an app or shortcut has a custom name or a custom icon in the active theme. */
+    fun canResetNameAndIcon(item: GameItem): Boolean {
+        if (item.isGame) return false
+        val baseTitle = iconPackStore.getBaseTitle(item.id)
+        val iconCustomized = _selectedPackOverrides.value.containsKey(item.id) ||
+            _selectedCustomUrlOverrides.value.containsKey(item.id) ||
+            hasCustomAppIconUrl(item.iconUrl)
+        val nameCustomized = if (baseTitle != null) {
+            baseTitle != item.title
+        } else {
+            // Items renamed before title memory existed still count as customized.
+            item.isCustomized && !iconCustomized
+        }
+        return nameCustomized || iconCustomized
+    }
+
+    /**
+     * Restores an app's or shortcut's original name and default icon for the active theme.
+     * Clears the pack drawable override and the custom image/URL override for this item.
+     */
+    fun resetNameAndIcon(item: GameItem) {
+        val activePack = _selectedIconPack.value
+        viewModelScope.launch {
+            iconThemeMutex.withLock {
+                val fresh = repository.getGameById(item.id) ?: item
+                val defaultTitle = resolveDefaultTitle(fresh) ?: fresh.title
+
+                if (activePack != null) {
+                    iconPackStore.removeOverride(activePack, fresh.id)
+                }
+                iconPackStore.removeCustomUrlOverride(activePack, fresh.id)
+
+                val defaultIconUrl = baseIconUrlFor(fresh)
+                repository.resetTitleAndIcon(fresh.id, defaultTitle, defaultIconUrl)
+
+                val updated = fresh.copy(
+                    title = defaultTitle,
+                    iconUrl = defaultIconUrl,
+                    isCustomized = false
+                )
+                if (_contextMenuItem.value?.id == fresh.id) {
+                    _contextMenuItem.value = updated
+                }
+                if (_favoriteActionItem.value?.id == fresh.id) {
+                    _favoriteActionItem.value = updated
+                }
+                if (_editingItem.value?.id == fresh.id) {
+                    _editingItem.value = updated
+                }
+
+                if (_selectedIconPack.value == activePack) {
+                    if (activePack != null) {
+                        applyAndLoadIconPackLocked(activePack)
+                    } else {
+                        applyAndLoadDefaultThemeLocked()
+                    }
+                }
+                closeContextMenu()
             }
         }
     }
@@ -2507,6 +2575,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setSteamGridDbIncludeNsfw(include: Boolean) {
         prefs.edit().putBoolean("sgdb_include_nsfw", include).apply()
         _steamGridDbIncludeNsfw.value = include
+    }
+
+    /** Clears user-chosen game posters and logo overlays, then restores default artwork. */
+    fun resetAllPostersToDefaults() {
+        viewModelScope.launch {
+            repository.resetAllPostersToDefaults()
+        }
     }
 
     fun openDefaultLauncherSettings() {

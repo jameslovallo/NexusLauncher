@@ -69,11 +69,8 @@ internal object FavoritesSnapshotStore {
         putNullable("launchUrl", launchUrl)
         putNullable("gfnCmsId", gfnCmsId)
         putNullable("posterUrl", posterUrl)
-        putNullable("nsfwPosterUrl", nsfwPosterUrl)
         putNullable("logoUrl", logoUrl)
         put("overlayLogo", overlayLogo)
-        putNullable("nsfwLogoUrl", nsfwLogoUrl)
-        put("overlayNsfwLogo", overlayNsfwLogo)
         putNullable("heroBannerUrl", heroBannerUrl)
         putNullable("iconUrl", iconUrl)
         put("genre", genre)
@@ -103,11 +100,8 @@ internal object FavoritesSnapshotStore {
             launchUrl = optNullableString("launchUrl"),
             gfnCmsId = optNullableString("gfnCmsId"),
             posterUrl = optNullableString("posterUrl"),
-            nsfwPosterUrl = optNullableString("nsfwPosterUrl"),
             logoUrl = optNullableString("logoUrl"),
             overlayLogo = optBoolean("overlayLogo", false),
-            nsfwLogoUrl = optNullableString("nsfwLogoUrl"),
-            overlayNsfwLogo = optBoolean("overlayNsfwLogo", false),
             heroBannerUrl = optNullableString("heroBannerUrl"),
             iconUrl = optNullableString("iconUrl"),
             genre = optString("genre", "Game"),

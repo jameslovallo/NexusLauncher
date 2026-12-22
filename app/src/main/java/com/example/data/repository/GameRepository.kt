@@ -323,6 +323,47 @@ class GameRepository(
     }
 
     /**
+     * Clears every game's chosen poster and logo overlay, then restores the default
+     * artwork: GeForce NOW box art for GeForce NOW games and SteamGridDB art for the rest.
+     */
+    suspend fun resetAllPostersToDefaults() {
+        val games = gameDao.getAllItemsNow().filter {
+            !it.isDeleted && it.isGame && it.type != GameType.FOLDER
+        }
+        if (games.isEmpty()) return
+        // Clear the custom choices first so the defaults show right away.
+        games.forEach { gameDao.resetArtwork(it.id) }
+
+        posterMatchMutex.withLock {
+            games.chunked(3).forEach { batch ->
+                coroutineScope {
+                    batch.map { game ->
+                        async {
+                            val gfnBoxArt = if (game.type == GameType.GEFORCE_NOW) {
+                                GeForceNowService.resolveBoxArtForCmsId(game.gfnCmsId)
+                            } else {
+                                null
+                            }
+                            val poster = gfnBoxArt
+                                ?: SteamGridDbService.findPosterForGame(game.title)
+                                ?: return@async
+                            val fresh = gameDao.getGameById(game.id) ?: return@async
+                            if (fresh.isDeleted || !fresh.posterUrl.isNullOrBlank()) return@async
+                            gameDao.updateArtwork(
+                                fresh.id,
+                                poster,
+                                fresh.heroBannerUrl,
+                                if (gfnBoxArt != null) "GFN" else "STEAMGRIDDB"
+                            )
+                        }
+                    }.awaitAll()
+                }
+                delay(120)
+            }
+        }
+    }
+
+    /**
      * Toggles [gameId]'s favorite state. Adding a favorite fails and returns `false` when
      * [MAX_FAVORITES] favorites are already saved.
      */
@@ -427,14 +468,14 @@ class GameRepository(
         gameDao.updateIconUrl(id, iconUrl)
     }
 
+    suspend fun resetTitleAndIcon(id: String, title: String, iconUrl: String?) {
+        gameDao.resetTitleAndIcon(id, title, iconUrl)
+    }
+
     suspend fun updateItemsBatch(items: List<GameItem>) {
         if (items.isNotEmpty()) {
             gameDao.updateItemsInTransaction(items)
         }
-    }
-
-    suspend fun updateTitleAndNsfwPoster(id: String, title: String, nsfwPosterUrl: String?) {
-        gameDao.updateTitleAndNsfwPoster(id, title, nsfwPosterUrl)
     }
 
     suspend fun updateTitleAndLogoOverlay(
@@ -448,19 +489,6 @@ class GameRepository(
 
     suspend fun updateLogoUrl(id: String, logoUrl: String?) {
         gameDao.updateLogoUrl(id, logoUrl)
-    }
-
-    suspend fun updateTitleAndNsfwOverlay(
-        id: String,
-        title: String,
-        overlayNsfwLogo: Boolean,
-        nsfwLogoUrl: String?
-    ) {
-        gameDao.updateTitleAndNsfwOverlay(id, title, overlayNsfwLogo, nsfwLogoUrl)
-    }
-
-    suspend fun updateNsfwLogoUrl(id: String, nsfwLogoUrl: String?) {
-        gameDao.updateNsfwLogoUrl(id, nsfwLogoUrl)
     }
 
     suspend fun deleteGame(gameId: String) {
@@ -507,22 +535,14 @@ class GameRepository(
                 else existing?.posterUrl?.takeIf {
                     it.startsWith("file:") && !it.contains("-synced")
                 }
-            val resolvedNsfwPosterUrl = remote.nsfwPosterUrl
-                ?: if (tracksLocalPosters) null
-                else existing?.nsfwPosterUrl?.takeIf {
-                    it.startsWith("file:") && !it.contains("-nsfw-synced")
-                }
             gameDao.insertGame(
                 remote.copy(
                     isPinned = existing?.isPinned ?: false,
                     isFavorite = existing?.isFavorite ?: false,
                     favoriteOrder = existing?.favoriteOrder ?: 0,
                     posterUrl = resolvedPosterUrl,
-                    nsfwPosterUrl = resolvedNsfwPosterUrl,
                     logoUrl = remote.logoUrl,
                     overlayLogo = remote.overlayLogo,
-                    nsfwLogoUrl = remote.nsfwLogoUrl,
-                    overlayNsfwLogo = remote.overlayNsfwLogo,
                     heroBannerUrl = remote.heroBannerUrl
                         ?: existing?.heroBannerUrl?.takeIf { it.startsWith("file:") },
                     iconUrl = remote.iconUrl
@@ -564,15 +584,6 @@ class GameRepository(
                         it.startsWith("file:") && !it.contains("-synced")
                     }
             }
-            val resolvedNsfwPosterUrl = if (keepLocal) {
-                existing.nsfwPosterUrl ?: remote.nsfwPosterUrl
-            } else {
-                remote.nsfwPosterUrl
-                    ?: if (tracksLocalPosters) null
-                    else existing.nsfwPosterUrl?.takeIf {
-                        it.startsWith("file:") && !it.contains("-nsfw-synced")
-                    }
-            }
             gameDao.insertGame(
                 existing.copy(
                     title = if (!keepLocal && remote.isCustomized && remote.title.isNotBlank()) {
@@ -586,11 +597,8 @@ class GameRepository(
                     isHidden = if (keepLocal) existing.isHidden else remote.isHidden,
                     isCustomized = existing.isCustomized || remote.isCustomized,
                     posterUrl = resolvedPosterUrl,
-                    nsfwPosterUrl = resolvedNsfwPosterUrl,
                     logoUrl = if (keepLocal) existing.logoUrl ?: remote.logoUrl else remote.logoUrl,
                     overlayLogo = if (keepLocal) existing.overlayLogo else remote.overlayLogo,
-                    nsfwLogoUrl = if (keepLocal) existing.nsfwLogoUrl ?: remote.nsfwLogoUrl else remote.nsfwLogoUrl,
-                    overlayNsfwLogo = if (keepLocal) existing.overlayNsfwLogo else remote.overlayNsfwLogo,
                     heroBannerUrl = if (keepLocal) {
                         existing.heroBannerUrl ?: remote.heroBannerUrl
                     } else {
@@ -670,11 +678,8 @@ class GameRepository(
                     isFavorite = existing.isFavorite,
                     favoriteOrder = existing.favoriteOrder,
                     posterUrl = remote.posterUrl ?: existing.posterUrl,
-                    nsfwPosterUrl = remote.nsfwPosterUrl ?: existing.nsfwPosterUrl,
                     logoUrl = remote.logoUrl ?: existing.logoUrl,
                     overlayLogo = remote.overlayLogo || existing.overlayLogo,
-                    nsfwLogoUrl = remote.nsfwLogoUrl ?: existing.nsfwLogoUrl,
-                    overlayNsfwLogo = remote.overlayNsfwLogo || existing.overlayNsfwLogo,
                     heroBannerUrl = remote.heroBannerUrl ?: existing.heroBannerUrl,
                     iconUrl = remote.iconUrl ?: existing.iconUrl,
                     customArtworkSource = remote.customArtworkSource ?: existing.customArtworkSource,
@@ -684,9 +689,7 @@ class GameRepository(
             } else {
                 existing.copy(
                     posterUrl = existing.posterUrl ?: remote.posterUrl,
-                    nsfwPosterUrl = existing.nsfwPosterUrl ?: remote.nsfwPosterUrl,
                     logoUrl = existing.logoUrl ?: remote.logoUrl,
-                    nsfwLogoUrl = existing.nsfwLogoUrl ?: remote.nsfwLogoUrl,
                     heroBannerUrl = existing.heroBannerUrl ?: remote.heroBannerUrl,
                     iconUrl = existing.iconUrl ?: remote.iconUrl,
                     customArtworkSource = existing.customArtworkSource ?: remote.customArtworkSource,

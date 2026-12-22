@@ -78,11 +78,11 @@ class LibrarySyncDeduplicationTest {
             )
             val syncService = LibrarySyncService(context, repository, prefs)
 
-            val nsfwNewBytes = byteArrayOf(10, 20, 30, 40, 50)
-            val nsfwOldBytes = byteArrayOf(1, 2, 3)
-            val extraSafePosterBytes = byteArrayOf(7, 8, 9, 10)
-            val nsfwHash = LibrarySyncCodec.sha256Hex(nsfwNewBytes)
-            val safeHash = LibrarySyncCodec.sha256Hex(extraSafePosterBytes)
+            val posterBytes = byteArrayOf(10, 20, 30, 40, 50)
+            val stalePosterBytes = byteArrayOf(1, 2, 3)
+            val otherPosterBytes = byteArrayOf(7, 8, 9, 10)
+            val posterHash = LibrarySyncCodec.sha256Hex(posterBytes)
+            val otherHash = LibrarySyncCodec.sha256Hex(otherPosterBytes)
 
             val olderGame = GameItem(
                 id = "gfn_1",
@@ -105,8 +105,7 @@ class LibrarySyncDeduplicationTest {
                 localHashForUrl = { null }
             ).apply {
                 val arr = getJSONArray("items")
-                arr.getJSONObject(0).put("posterHash", safeHash)
-                arr.getJSONObject(0).put("nsfwPosterHash", nsfwHash)
+                arr.getJSONObject(0).put("posterHash", posterHash)
             }.toString()
 
             provider.addFile(
@@ -142,27 +141,27 @@ class LibrarySyncDeduplicationTest {
             // Unique file only present in the older duplicate folder -> must be merged into winner!
             provider.addFile(
                 parentId = "posters_old",
-                docId = "safe_in_old_dir",
-                name = "poster_gfn_1.png",
+                docId = "poster_in_old_dir",
+                name = "poster_other.png",
                 mimeType = "image/png",
-                bytes = extraSafePosterBytes,
+                bytes = otherPosterBytes,
                 lastModified = 1500L
             )
-            // Duplicate NSFW file inside the newer folder: stale copy vs newer copy.
+            // Duplicate poster file inside the newer folder: stale copy vs newer copy.
             provider.addFile(
                 parentId = "posters_new",
-                docId = "nsfw_stale",
-                name = "poster_nsfw_gfn_1.png",
+                docId = "poster_stale",
+                name = "poster_gfn_1.png",
                 mimeType = "image/png",
-                bytes = nsfwOldBytes,
+                bytes = stalePosterBytes,
                 lastModified = 1200L
             )
             provider.addFile(
                 parentId = "posters_new",
-                docId = "nsfw_latest",
-                name = "poster_nsfw_gfn_1.png",
+                docId = "poster_latest",
+                name = "poster_gfn_1.png",
                 mimeType = "image/png",
-                bytes = nsfwNewBytes,
+                bytes = posterBytes,
                 lastModified = 6000L
             )
 
@@ -182,20 +181,19 @@ class LibrarySyncDeduplicationTest {
             assertEquals(1, posterDirs.size)
             assertEquals("posters_new", posterDirs.single().docId)
 
-            // Winner posters/ has exactly one copy of each poster, including the merged safe poster.
+            // Winner posters/ has exactly one copy of each poster, including the merged one.
             val posterFiles = provider.childrenOf("posters_new")
-            assertEquals(1, posterFiles.count { it.name == "poster_nsfw_gfn_1.png" })
             assertEquals(1, posterFiles.count { it.name == "poster_gfn_1.png" })
+            assertEquals(1, posterFiles.count { it.name == "poster_other.png" })
 
-            // Applied game uses the newest title and imported both posters.
+            // Applied game uses the newest title and the imported poster.
             val syncedGame = repository.getGameById("gfn_1")
             assertNotNull(syncedGame)
             assertEquals("Control Ultimate", syncedGame!!.title)
             assertNotNull(syncedGame.posterUrl)
-            assertNotNull(syncedGame.nsfwPosterUrl)
             assertEquals(
-                nsfwHash,
-                LibrarySyncCodec.localFileSha256(syncedGame.nsfwPosterUrl!!)
+                posterHash,
+                LibrarySyncCodec.localFileSha256(syncedGame.posterUrl!!)
             )
         }
 

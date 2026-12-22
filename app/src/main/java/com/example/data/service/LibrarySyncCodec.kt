@@ -20,14 +20,13 @@ import org.json.JSONObject
  *
  * - `isPinned`, `isFavorite`, `favoriteOrder`, and local app folders
  * - Raw `file:` artwork paths (which are local to a device); instead, existing local
- *   poster files contribute a content SHA-256 hash (`posterHash` / `nsfwPosterHash`) so
+ *   poster files contribute a content SHA-256 hash (`posterHash`) so
  *   chosen-file posters sync through the folder's `posters/` directory.
  */
 internal object LibrarySyncCodec {
 
     data class PosterHashes(
-        val posterHash: String? = null,
-        val nsfwPosterHash: String? = null
+        val posterHash: String? = null
     )
 
     data class Parsed(
@@ -40,7 +39,7 @@ internal object LibrarySyncCodec {
          * authoritative would delete local games they never knew about.
          */
         val authoritative: Boolean = false,
-        /** True when the file tracks local chosen-file poster hashes (`posterHash` / `nsfwPosterHash`). */
+        /** True when the file tracks local chosen-file poster hashes (`posterHash`). */
         val tracksLocalPosters: Boolean = false,
         val posterHashes: Map<String, PosterHashes> = emptyMap(),
         val appCustomizations: List<GameItem> = emptyList(),
@@ -71,11 +70,8 @@ internal object LibrarySyncCodec {
             (
                 item.isCustomized ||
                     !item.posterUrl.isNullOrBlank() ||
-                    !item.nsfwPosterUrl.isNullOrBlank() ||
                     item.overlayLogo ||
                     !item.logoUrl.isNullOrBlank() ||
-                    item.overlayNsfwLogo ||
-                    !item.nsfwLogoUrl.isNullOrBlank() ||
                     item.isHidden ||
                     (item.isGame && (item.lastPlayedTimestamp > 0L || item.playCount > 0))
                 )
@@ -166,9 +162,8 @@ internal object LibrarySyncCodec {
                 add(item)
                 if (obj != null) {
                     val pHash = obj.optNullableString("posterHash")
-                    val nHash = obj.optNullableString("nsfwPosterHash")
-                    if (pHash != null || nHash != null) {
-                        posterHashes[item.id] = PosterHashes(pHash, nHash)
+                    if (pHash != null) {
+                        posterHashes[item.id] = PosterHashes(pHash)
                     }
                 }
             }
@@ -182,9 +177,8 @@ internal object LibrarySyncCodec {
                     add(app)
                     if (obj != null) {
                         val pHash = obj.optNullableString("posterHash")
-                        val nHash = obj.optNullableString("nsfwPosterHash")
-                        if (pHash != null || nHash != null) {
-                            appPosterHashes[app.id] = PosterHashes(pHash, nHash)
+                        if (pHash != null) {
+                            appPosterHashes[app.id] = PosterHashes(pHash)
                         }
                     }
                 }
@@ -270,18 +264,8 @@ internal object LibrarySyncCodec {
         } else {
             (item.posterUrl?.let(localHashForUrl) ?: override?.posterHash)?.let { put("posterHash", it) }
         }
-        val remoteNsfwPoster = shareableUrl(item.nsfwPosterUrl)
-        if (remoteNsfwPoster != null) {
-            put("nsfwPosterUrl", remoteNsfwPoster)
-        } else {
-            (item.nsfwPosterUrl?.let(localHashForUrl) ?: override?.nsfwPosterHash)?.let {
-                put("nsfwPosterHash", it)
-            }
-        }
         shareableUrl(item.logoUrl)?.let { put("logoUrl", it) }
         if (item.overlayLogo) put("overlayLogo", true)
-        shareableUrl(item.nsfwLogoUrl)?.let { put("nsfwLogoUrl", it) }
-        if (item.overlayNsfwLogo) put("overlayNsfwLogo", true)
         shareableUrl(item.heroBannerUrl)?.let { put("heroBannerUrl", it) }
         shareableUrl(item.iconUrl)?.let { put("iconUrl", it) }
         put("genre", item.genre)
@@ -308,12 +292,14 @@ internal object LibrarySyncCodec {
                 activityName = json.optNullableString("activityName"),
                 launchUrl = json.optNullableString("launchUrl"),
                 gfnCmsId = json.optNullableString("gfnCmsId"),
-                posterUrl = json.optNullableString("posterUrl"),
-                nsfwPosterUrl = json.optNullableString("nsfwPosterUrl"),
-                logoUrl = json.optNullableString("logoUrl"),
-                overlayLogo = json.optBoolean("overlayLogo", false),
-                nsfwLogoUrl = json.optNullableString("nsfwLogoUrl"),
-                overlayNsfwLogo = json.optBoolean("overlayNsfwLogo", false),
+                // Older documents may carry a separate adult poster; use it only when
+                // the item has no regular poster.
+                posterUrl = json.optNullableString("posterUrl")
+                    ?: json.optNullableString("nsfwPosterUrl"),
+                logoUrl = json.optNullableString("logoUrl")
+                    ?: json.optNullableString("nsfwLogoUrl"),
+                overlayLogo = json.optBoolean("overlayLogo", false) ||
+                    json.optBoolean("overlayNsfwLogo", false),
                 heroBannerUrl = json.optNullableString("heroBannerUrl"),
                 iconUrl = json.optNullableString("iconUrl"),
                 genre = json.optString("genre", "Game"),
@@ -351,10 +337,6 @@ internal object LibrarySyncCodec {
             ?: hashOverride?.posterHash
             ?: item.posterUrl?.let(localHashForUrl)
             ?: ""
-        val nsfwPosterToken = shareableUrl(item.nsfwPosterUrl)
-            ?: hashOverride?.nsfwPosterHash
-            ?: item.nsfwPosterUrl?.let(localHashForUrl)
-            ?: ""
 
         return listOf(
             item.id,
@@ -366,11 +348,8 @@ internal object LibrarySyncCodec {
             item.launchUrl.orEmpty(),
             item.gfnCmsId.orEmpty(),
             posterToken,
-            nsfwPosterToken,
             shareableUrl(item.logoUrl).orEmpty(),
             item.overlayLogo.toString(),
-            shareableUrl(item.nsfwLogoUrl).orEmpty(),
-            item.overlayNsfwLogo.toString(),
             shareableUrl(item.heroBannerUrl).orEmpty(),
             shareableUrl(item.iconUrl).orEmpty(),
             item.genre,

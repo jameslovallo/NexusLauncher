@@ -150,6 +150,23 @@ class IconPackOverridesStore(private val prefs: SharedPreferences) {
         return url.takeIf { it.isNotBlank() && isReadableLocalIconUrl(it) }
     }
 
+    /**
+     * Remembers an item's original title before it is renamed so "Reset name and icon"
+     * can restore it. The first saved title wins.
+     */
+    fun saveBaseTitleIfUnset(itemId: String, title: String) {
+        if (itemId.isBlank() || title.isBlank()) return
+        val root = readJson(KEY_BASE_TITLES)
+        if (root.has(itemId)) return
+        root.put(itemId, title)
+        prefs.edit().putString(KEY_BASE_TITLES, root.toString()).apply()
+    }
+
+    fun getBaseTitle(itemId: String): String? {
+        if (itemId.isBlank()) return null
+        return readJson(KEY_BASE_TITLES).optString(itemId).takeIf { it.isNotBlank() }
+    }
+
     fun loadCachedIconMap(packPackage: String?): Map<String, String> {
         val resolvedKey = themeKey(packPackage)
         if (prefs.getString(KEY_CACHED_PACK, null) != resolvedKey) return emptyMap()
@@ -221,6 +238,7 @@ class IconPackOverridesStore(private val prefs: SharedPreferences) {
         private const val KEY_OVERRIDES = "icon_pack_custom_overrides"
         private const val KEY_CUSTOM_URL_OVERRIDES = "icon_theme_custom_url_overrides"
         private const val KEY_BASE_SHORTCUT_ICONS = "icon_theme_base_shortcut_icons"
+        private const val KEY_BASE_TITLES = "icon_theme_base_titles"
         private const val KEY_CACHED_PACK = "icon_pack_cached_package"
         private const val KEY_CACHED_URLS = "icon_pack_cached_urls"
     }

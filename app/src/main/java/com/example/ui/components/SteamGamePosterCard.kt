@@ -60,7 +60,6 @@ fun SteamGamePosterCard(
     modifier: Modifier = Modifier,
     showFocusEffects: Boolean = true,
     showFocusOutline: Boolean = true,
-    showNsfwPoster: Boolean = false,
     posterWidthPx: Int = 0,
     posterHeightPx: Int = 0,
     onFocus: (() -> Unit)? = null,
@@ -155,19 +154,9 @@ fun SteamGamePosterCard(
                     }
                 )
         ) {
-            val showingNsfwPoster = showNsfwPoster && !game.nsfwPosterUrl.isNullOrBlank()
-            val activePoster = if (showingNsfwPoster) {
-                game.nsfwPosterUrl
-            } else {
-                game.posterUrl
-            }
-            // The safe and adult posters carry independent logo overlays.
-            val activeLogoUrl = if (showingNsfwPoster) game.nsfwLogoUrl else game.logoUrl
-            val activeLogoOverlay = if (showingNsfwPoster) {
-                game.overlayNsfwLogo
-            } else {
-                game.overlayLogo
-            }
+            val activePoster = game.posterUrl
+            val activeLogoUrl = game.logoUrl
+            val activeLogoOverlay = game.overlayLogo
             val imageUrl = activePoster ?: game.heroBannerUrl ?: game.iconUrl
             // A broken or unreachable URL should fall back to the type icon rather
             // than leaving an empty card.

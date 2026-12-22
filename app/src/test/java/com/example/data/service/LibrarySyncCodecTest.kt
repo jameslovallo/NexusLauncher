@@ -184,36 +184,7 @@ class LibrarySyncCodecTest {
     }
 
     @Test
-    fun `nsfw poster url round trips and affects signature`() {
-        val safeOnly = gfnGame()
-        val withNsfw = safeOnly.copy(nsfwPosterUrl = "https://cdn.example/nsfw-poster.jpg")
-
-        val document = LibrarySyncCodec.buildDocument(listOf(withNsfw), 42L).toString()
-        val parsed = LibrarySyncCodec.parse(document)
-
-        assertEquals("https://cdn.example/nsfw-poster.jpg", parsed.items.single().nsfwPosterUrl)
-        assertEquals(safeOnly.posterUrl, parsed.items.single().posterUrl)
-        assertNotEquals(
-            LibrarySyncCodec.signature(listOf(safeOnly)),
-            LibrarySyncCodec.signature(listOf(withNsfw))
-        )
-    }
-
-    @Test
-    fun `local nsfw artwork paths are omitted from sync document`() {
-        val localNsfw = gfnGame().copy(nsfwPosterUrl = "file:/art/nsfw.png")
-        val document = LibrarySyncCodec.buildDocument(listOf(localNsfw), 42L).toString()
-        val parsed = LibrarySyncCodec.parse(document)
-
-        assertNull(parsed.items.single().nsfwPosterUrl)
-        assertEquals(
-            LibrarySyncCodec.signature(listOf(gfnGame())),
-            LibrarySyncCodec.signature(listOf(localNsfw))
-        )
-    }
-
-    @Test
-    fun `version two documents without nsfwPosterUrl remain compatible and authoritative`() {
+    fun `version two documents without separate poster fields remain compatible and authoritative`() {
         val legacyV2 = """
             {
               "format": "nexus_library",
@@ -234,29 +205,35 @@ class LibrarySyncCodecTest {
 
         assertTrue(parsed.authoritative)
         assertEquals("https://cdn.example/poster.jpg", parsed.items.single().posterUrl)
-        assertNull(parsed.items.single().nsfwPosterUrl)
-        assertNull(parsed.items.single().nsfwLogoUrl)
-        assertEquals(false, parsed.items.single().overlayNsfwLogo)
     }
 
     @Test
-    fun `nsfw logo overlay fields round trip and affect signature`() {
-        val base = gfnGame().copy(nsfwPosterUrl = "https://cdn.example/nsfw.jpg")
-        val withLogo = base.copy(
-            nsfwLogoUrl = "https://cdn.example/logo.png",
-            overlayNsfwLogo = true
-        )
+    fun `legacy adult poster fields become the single poster when no regular poster exists`() {
+        val legacyV2 = """
+            {
+              "format": "nexus_library",
+              "version": 2,
+              "updatedAt": 100,
+              "items": [
+                {
+                  "id": "gfn_1",
+                  "title": "Control",
+                  "type": "GEFORCE_NOW",
+                  "nsfwPosterUrl": "https://cdn.example/nsfw.jpg",
+                  "nsfwLogoUrl": "https://cdn.example/logo.png",
+                  "overlayNsfwLogo": true,
+                  "nsfwPosterHash": "abc"
+                }
+              ]
+            }
+        """.trimIndent()
 
-        val parsed = LibrarySyncCodec.parse(
-            LibrarySyncCodec.buildDocument(listOf(withLogo), 99L).toString()
-        )
+        val parsed = LibrarySyncCodec.parse(legacyV2)
 
-        assertEquals("https://cdn.example/logo.png", parsed.items.single().nsfwLogoUrl)
-        assertEquals(true, parsed.items.single().overlayNsfwLogo)
-        assertNotEquals(
-            LibrarySyncCodec.signature(listOf(base)),
-            LibrarySyncCodec.signature(listOf(withLogo))
-        )
+        assertEquals("https://cdn.example/nsfw.jpg", parsed.items.single().posterUrl)
+        assertEquals("https://cdn.example/logo.png", parsed.items.single().logoUrl)
+        assertEquals(true, parsed.items.single().overlayLogo)
+        assertNull(parsed.posterHashes["gfn_1"])
     }
 
     @Test
@@ -280,38 +257,38 @@ class LibrarySyncCodecTest {
     }
 
     @Test
-    fun `chosen local file nsfw poster records content hash and changes signature`() {
-        val deviceAFile = File(tempFolder.root, "picked_nsfw.img").apply {
+    fun `chosen local poster file records content hash and changes signature`() {
+        val deviceAFile = File(tempFolder.root, "picked_poster.img").apply {
             writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
         }
-        val deviceBFile = File(tempFolder.root, "gfn_1-nsfw-synced-hash.png").apply {
+        val deviceBFile = File(tempFolder.root, "gfn_1-synced-hash.png").apply {
             writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
         }
 
-        val withoutNsfw = gfnGame()
-        val withLocalNsfw = withoutNsfw.copy(nsfwPosterUrl = Uri.fromFile(deviceAFile).toString())
+        val withoutPoster = gfnGame(posterUrl = null)
+        val withLocalPoster = withoutPoster.copy(posterUrl = Uri.fromFile(deviceAFile).toString())
 
-        val document = LibrarySyncCodec.buildDocument(listOf(withLocalNsfw), 77L).toString()
+        val document = LibrarySyncCodec.buildDocument(listOf(withLocalPoster), 77L).toString()
         val parsed = LibrarySyncCodec.parse(document)
 
         assertTrue(parsed.tracksLocalPosters)
         // Raw device file path is never written to JSON.
-        assertNull(parsed.items.single().nsfwPosterUrl)
-        assertNotNull(parsed.posterHashes["gfn_1"]?.nsfwPosterHash)
+        assertNull(parsed.items.single().posterUrl)
+        assertNotNull(parsed.posterHashes["gfn_1"]?.posterHash)
 
         // Assigning or updating a local file changes the signature so sync triggers.
         assertNotEquals(
-            LibrarySyncCodec.signature(listOf(withoutNsfw)),
-            LibrarySyncCodec.signature(listOf(withLocalNsfw))
+            LibrarySyncCodec.signature(listOf(withoutPoster)),
+            LibrarySyncCodec.signature(listOf(withLocalPoster))
         )
 
         // Device B importing the exact same image bytes matches the remote signature.
-        val deviceBItem = withoutNsfw.copy(nsfwPosterUrl = Uri.fromFile(deviceBFile).toString())
+        val deviceBItem = withoutPoster.copy(posterUrl = Uri.fromFile(deviceBFile).toString())
         assertEquals(parsed.signature, LibrarySyncCodec.signature(listOf(deviceBItem)))
 
         // Modifying the local file on Device A produces a different signature.
         deviceAFile.writeBytes(byteArrayOf(9, 8, 7, 6))
-        assertNotEquals(parsed.signature, LibrarySyncCodec.signature(listOf(withLocalNsfw)))
+        assertNotEquals(parsed.signature, LibrarySyncCodec.signature(listOf(withLocalPoster)))
     }
 
     @Test
@@ -333,8 +310,8 @@ class LibrarySyncCodecTest {
     }
 
     @Test
-    fun `installed game with chosen nsfw poster file syncs in appCustomizations without polluting items`() {
-        val posterFile = File(tempFolder.root, "game_nsfw.img").apply {
+    fun `installed game with chosen poster file syncs in appCustomizations without polluting items`() {
+        val posterFile = File(tempFolder.root, "game_poster.img").apply {
             writeBytes(byteArrayOf(11, 22, 33, 44, 55))
         }
         val installedGame = GameItem(
@@ -343,7 +320,7 @@ class LibrarySyncCodecTest {
             type = GameType.INSTALLED_APP,
             isGame = true,
             packageName = "com.example.game",
-            nsfwPosterUrl = Uri.fromFile(posterFile).toString(),
+            posterUrl = Uri.fromFile(posterFile).toString(),
             isCustomized = true
         )
         val plainSystemApp = GameItem(
@@ -368,7 +345,7 @@ class LibrarySyncCodecTest {
         // Installed apps never enter `items` (so uninstalled apps never appear on another device).
         assertTrue(parsed.items.isEmpty())
         assertEquals(listOf("app_com.example.game"), parsed.appCustomizations.map { it.id })
-        assertNotNull(parsed.appPosterHashes["app_com.example.game"]?.nsfwPosterHash)
+        assertNotNull(parsed.appPosterHashes["app_com.example.game"]?.posterHash)
 
         // Preserved unowned remote app customizations keep their hash override across rewrites.
         val rewritten = LibrarySyncCodec.buildDocument(
@@ -379,8 +356,8 @@ class LibrarySyncCodecTest {
         ).toString()
         val reparsed = LibrarySyncCodec.parse(rewritten)
         assertEquals(
-            parsed.appPosterHashes["app_com.example.game"]?.nsfwPosterHash,
-            reparsed.appPosterHashes["app_com.example.game"]?.nsfwPosterHash
+            parsed.appPosterHashes["app_com.example.game"]?.posterHash,
+            reparsed.appPosterHashes["app_com.example.game"]?.posterHash
         )
     }
 

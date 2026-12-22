@@ -633,10 +633,8 @@ class GoogleDriveSyncTest {
             val localArtDir = File(context.filesDir, "custom_art").apply { mkdirs() }
             val alphaBytes = byteArrayOf(1, 3, 5, 7, 9)
             val betaBytes = byteArrayOf(2, 4, 6, 8, 10)
-            val nsfwBytes = byteArrayOf(9, 7, 5, 3, 1)
             val alphaFile = File(localArtDir, "alpha_${System.nanoTime()}.png").apply { writeBytes(alphaBytes) }
             val betaFile = File(localArtDir, "beta_${System.nanoTime()}.png").apply { writeBytes(betaBytes) }
-            val nsfwFile = File(localArtDir, "beta_nsfw_${System.nanoTime()}.png").apply { writeBytes(nsfwBytes) }
 
             val installedGame = GameItem(
                 id = "app_com.example.indiegame",
@@ -660,7 +658,6 @@ class GoogleDriveSyncTest {
                 type = GameType.GEFORCE_NOW,
                 isGame = true,
                 posterUrl = Uri.fromFile(betaFile).toString(),
-                nsfwPosterUrl = Uri.fromFile(nsfwFile).toString(),
                 lastPlayedTimestamp = 3_000L,
                 playCount = 2
             )
@@ -698,7 +695,6 @@ class GoogleDriveSyncTest {
                 assertEquals(listOf("gfn_beta", "app_com.example.indiegame", "gfn_alpha"), orderB1)
                 val restoredBeta = repoB.getGameById("gfn_beta")!!
                 assertEquals(LibrarySyncCodec.sha256Hex(betaBytes), LibrarySyncCodec.localFileSha256(restoredBeta.posterUrl!!))
-                assertEquals(LibrarySyncCodec.sha256Hex(nsfwBytes), LibrarySyncCodec.localFileSha256(restoredBeta.nsfwPosterUrl!!))
 
                 // Device B plays Indie Game & Alpha Protocol cleanly in newer order.
                 dbB.gameDao().recordPlay("app_com.example.indiegame", 4_000L)

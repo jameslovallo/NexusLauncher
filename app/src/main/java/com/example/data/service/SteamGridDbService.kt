@@ -60,8 +60,8 @@ object SteamGridDbService {
      * Search for portrait box art. Never returns curated or example artwork: an empty list
      * simply means SteamGridDB has no match for the query.
      *
-     * When [includeNsfw] is true the search returns only NSFW grids; when false it returns
-     * only SFW grids.
+     * When [includeNsfw] is true the search returns both SFW and NSFW grids (SFW first);
+     * when false it returns only SFW grids.
      */
     suspend fun searchArtwork(
         query: String,
@@ -172,7 +172,7 @@ object SteamGridDbService {
         val results = if (includeNsfw) {
             requestPublicAssets(match.id, limit = 60, includeRestricted = true)
                 .filter(::isPortraitGrid)
-                .filter { it.optBoolean("nsfw") }
+                .sortedBy { it.optBoolean("nsfw") }
         } else {
             val safe = requestPublicAssets(match.id, limit = 40, includeRestricted = false)
                 .filter(::isPortraitGrid)
@@ -197,17 +197,15 @@ object SteamGridDbService {
         val match = selectMatch(query, matches, requireExact = false) ?: return emptyList()
 
         // The v2 `nsfw` flag is an exclusive filter: `true` returns only adult grids and
-        // omitting it returns only safe grids.
+        // omitting it returns only safe grids. Including NSFW needs both requests.
+        val safe = fetchV2Grids(match.id, apiKey, adultOnly = false)
+            .filterNot { it.optBoolean("nsfw") }
         val results = if (includeNsfw) {
             val adult = fetchV2Grids(match.id, apiKey, adultOnly = true)
-            if (adult.any { it.has("nsfw") }) {
-                adult.filter { it.optBoolean("nsfw") }
-            } else {
-                adult
-            }
+                .filter { it.optBoolean("nsfw") }
+            safe + adult
         } else {
-            fetchV2Grids(match.id, apiKey, adultOnly = false)
-                .filterNot { it.optBoolean("nsfw") }
+            safe
         }
         return results.portraitFirst().take(30).toArtworkOptions(match.name)
     }

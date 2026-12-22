@@ -142,9 +142,9 @@ fun CustomizeItemDialog(
     selectedPackDrawable: String? = null,
     canResetIcon: Boolean = false,
     onApplyTitle: (id: String, newTitle: String) -> Unit,
-    onApplyPoster: (id: String, newTitle: String, isNsfwSlot: Boolean, artworkUrl: String?) -> Unit,
-    onSetOverlayLogo: (id: String, newTitle: String, isNsfwSlot: Boolean, enabled: Boolean) -> Unit,
-    onUpdateLogoUrl: (id: String, isNsfwSlot: Boolean, logoUrl: String?) -> Unit,
+    onApplyPoster: (id: String, newTitle: String, artworkUrl: String?) -> Unit,
+    onSetOverlayLogo: (id: String, newTitle: String, enabled: Boolean) -> Unit,
+    onUpdateLogoUrl: (id: String, logoUrl: String?) -> Unit,
     onSelectIconPackIcon: (id: String, newTitle: String, drawableName: String) -> Unit,
     onResetIcon: (id: String) -> Unit = {},
     onDismiss: () -> Unit
@@ -183,17 +183,10 @@ fun CustomizeItemDialog(
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val isNsfwSlot = item.isGame && includeNsfw
-    val activeSlotUrl = when {
-        !item.isGame -> item.iconUrl
-        isNsfwSlot -> item.nsfwPosterUrl
-        else -> item.posterUrl
-    }
+    val activeSlotUrl = if (item.isGame) item.posterUrl else item.iconUrl
     val hasAssignedPoster = !activeSlotUrl.isNullOrBlank()
-    // Each poster slot carries its own logo overlay, so the safe and adult posters can
-    // use different artwork.
-    val activeLogoUrl = if (isNsfwSlot) item.nsfwLogoUrl else item.logoUrl
-    val activeOverlay = if (isNsfwSlot) item.overlayNsfwLogo else item.overlayLogo
+    val activeLogoUrl = item.logoUrl
+    val activeOverlay = item.overlayLogo
     val showLogoOverlay = item.isGame && activeOverlay && !activeLogoUrl.isNullOrBlank()
 
     val commitTitleAndDismiss = {
@@ -207,17 +200,13 @@ fun CustomizeItemDialog(
     val applyPickedUri: (Uri?) -> Unit = { uri ->
         if (uri != null) {
             val safeThemeKey = activeThemeKey.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val slotSuffix = when {
-                !item.isGame -> "icon_$safeThemeKey"
-                isNsfwSlot -> "nsfw"
-                else -> "default"
-            }
+            val slotSuffix = if (item.isGame) "default" else "icon_$safeThemeKey"
             scope.launch {
                 val stored = withContext(Dispatchers.IO) {
                     copyPickedImage(context, item.id, slotSuffix, uri)
                 }
                 val resolvedUrl = stored ?: uri.toString()
-                onApplyPoster(item.id, title, isNsfwSlot, resolvedUrl)
+                onApplyPoster(item.id, title, resolvedUrl)
             }
         }
     }
@@ -236,8 +225,7 @@ fun CustomizeItemDialog(
         title,
         includeNsfw,
         item.isGame,
-        item.overlayLogo,
-        item.overlayNsfwLogo
+        item.overlayLogo
     ) {
         if (!item.isGame) {
             searchResults = emptyList()
@@ -258,7 +246,7 @@ fun CustomizeItemDialog(
         if (activeOverlay) {
             val resolvedLogo = SteamGridDbService.findLogoForGame(query, steamGridDbApiKey)
             if (!resolvedLogo.isNullOrBlank()) {
-                onUpdateLogoUrl(item.id, isNsfwSlot, resolvedLogo)
+                onUpdateLogoUrl(item.id, resolvedLogo)
             }
         }
     }
@@ -366,7 +354,7 @@ fun CustomizeItemDialog(
                             .clip(NexusShape.control)
                             .tvFocusBorder(overlayRowInteraction, shape = NexusShape.control)
                             .clickable(interactionSource = overlayRowInteraction, indication = null) {
-                                onSetOverlayLogo(item.id, title, isNsfwSlot, !activeOverlay)
+                                onSetOverlayLogo(item.id, title, !activeOverlay)
                             }
                             .padding(horizontal = 4.dp)
                             .testTag("customize_overlay_logo_row"),
@@ -375,7 +363,7 @@ fun CustomizeItemDialog(
                         Checkbox(
                             checked = activeOverlay,
                             onCheckedChange = { checked ->
-                                onSetOverlayLogo(item.id, title, isNsfwSlot, checked)
+                                onSetOverlayLogo(item.id, title, checked)
                             },
                             modifier = Modifier
                                 .focusProperties { canFocus = false }
@@ -495,7 +483,7 @@ fun CustomizeItemDialog(
                                                     isSelected = true,
                                                     logoOverlayUrl = if (showLogoOverlay) activeLogoUrl else null,
                                                     onClick = {
-                                                        onApplyPoster(item.id, title, isNsfwSlot, null)
+                                                        onApplyPoster(item.id, title, null)
                                                     },
                                                     modifier = Modifier
                                                         .focusRequester(posterRequesters[0])
@@ -553,7 +541,6 @@ fun CustomizeItemDialog(
                                                         onApplyPoster(
                                                             item.id,
                                                             title,
-                                                            isNsfwSlot,
                                                             option.fullUrl
                                                         )
                                                     },
@@ -796,7 +783,6 @@ fun CustomizeItemDialog(
                                         onApplyPoster(
                                             item.id,
                                             title,
-                                            isNsfwSlot,
                                             customUrlInput.trim()
                                         )
                                     }
@@ -967,7 +953,7 @@ fun CustomizeItemDialog(
 }
 
 @Composable
-private fun IconPackOptionCard(
+internal fun IconPackOptionCard(
     packPackage: String,
     icon: IconPackIcon,
     isSelected: Boolean = false,
@@ -1129,7 +1115,7 @@ private fun PosterOptionCard(
  * would stop resolving after the app is restarted. Older copies for the same item and
  * artwork slot are deleted to avoid unbounded growth without clobbering the other slot.
  */
-private fun copyPickedImage(
+internal fun copyPickedImage(
     context: Context,
     itemId: String,
     slotSuffix: String,

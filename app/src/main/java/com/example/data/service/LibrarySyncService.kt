@@ -855,7 +855,7 @@ class LibrarySyncService(
                 preloadedRemotePosters ?: transport.listRemotePosters(forceRefresh = true)
             )
             val mayUpload = uniqueItems.any { item ->
-                !item.isDeleted && (!item.posterUrl.isNullOrBlank() || !item.nsfwPosterUrl.isNullOrBlank())
+                !item.isDeleted && !item.posterUrl.isNullOrBlank()
             }
             if (!mayUpload && existingFiles.isEmpty()) return
 
@@ -876,13 +876,6 @@ class LibrarySyncService(
                                 existingFiles = existingFiles,
                                 fileName = posterFileNameFor(item.id),
                                 rawUrl = if (item.isDeleted) null else item.posterUrl
-                            )
-                            exportSinglePosterSlot(
-                                transport = transport,
-                                postersContainerId = postersContainerId,
-                                existingFiles = existingFiles,
-                                fileName = nsfwPosterFileNameFor(item.id),
-                                rawUrl = if (item.isDeleted) null else item.nsfwPosterUrl
                             )
                         }
                     }
@@ -987,26 +980,6 @@ class LibrarySyncService(
                             }
                         }
 
-                        val nsfwEntry = existingEntries[nsfwPosterFileNameFor(item.id)]
-                        if (slotNeedsPosterPull(item.nsfwPosterUrl, expectedHashes?.nsfwPosterHash, nsfwEntry)) {
-                            val importedNsfw = semaphore.withPermit {
-                                copyPosterFromTransport(
-                                    transport = transport,
-                                    posterEntry = nsfwEntry,
-                                    localDir = localDir,
-                                    filePrefix = "$safeId-nsfw-synced",
-                                    expectedHash = expectedHashes?.nsfwPosterHash,
-                                    forceRefresh = forceRefresh
-                                )
-                            }
-                            if (importedNsfw != null) {
-                                pulledCount.incrementAndGet()
-                                updated = updated.copy(nsfwPosterUrl = importedNsfw)
-                            } else if (expectedHashes?.nsfwPosterHash != null) {
-                                missingExpectedPoster.set(true)
-                            }
-                        }
-
                         updated
                     }
                 }.awaitAll()
@@ -1014,7 +987,7 @@ class LibrarySyncService(
             ImportResult(updatedItems, missingExpectedPoster.get(), pulledCount.get())
         }.getOrElse {
             val expectsAnyPoster = posterHashes.values.any {
-                it.posterHash != null || it.nsfwPosterHash != null
+                it.posterHash != null
             }
             ImportResult(items, missingExpectedPoster = expectsAnyPoster, pulledCount = 0)
         }
@@ -1098,11 +1071,6 @@ class LibrarySyncService(
     private fun posterFileNameFor(itemId: String): String {
         val safeId = itemId.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return "poster_$safeId.png"
-    }
-
-    private fun nsfwPosterFileNameFor(itemId: String): String {
-        val safeId = itemId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return "poster_nsfw_$safeId.png"
     }
 
     private fun fetchPosterBytes(rawUrl: String): ByteArray? = runCatching {

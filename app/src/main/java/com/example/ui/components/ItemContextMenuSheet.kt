@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.BottomSheetDefaults
@@ -45,19 +49,27 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,10 +84,12 @@ import com.example.ui.theme.NexusShape
 @Composable
 fun ItemContextMenuSheet(
     item: GameItem,
-    showNsfwPoster: Boolean = false,
     canDelete: Boolean = true,
     isFavoritesFull: Boolean = false,
     onCustomize: () -> Unit,
+    onRenameTitle: ((String) -> Unit)? = null,
+    canResetNameAndIcon: Boolean = false,
+    onResetNameAndIcon: () -> Unit = {},
     onMove: () -> Unit,
     onMoveToFolder: () -> Unit = {},
     onRemoveFromFolder: () -> Unit = {},
@@ -115,9 +129,9 @@ fun ItemContextMenuSheet(
             ContextMenuHeaderBar(
                 item = item,
                 subtitle = item.displayCategory,
-                showNsfwPoster = showNsfwPoster,
                 onCustomize = onCustomize,
-                onOpenAppInfo = onOpenAppInfo
+                onOpenAppInfo = onOpenAppInfo,
+                onRenameTitle = onRenameTitle
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -191,6 +205,16 @@ fun ItemContextMenuSheet(
                 )
             }
 
+            // Restores the original name and default icon; shown only when one was changed.
+            if (canResetNameAndIcon) {
+                ContextMenuItemRow(
+                    icon = Icons.Default.RestartAlt,
+                    title = "Reset name and icon",
+                    onClick = onResetNameAndIcon,
+                    testTag = "context_menu_reset_name_icon"
+                )
+            }
+
             // Action 5: Hide from the library (restorable from Settings)
             ContextMenuItemRow(
                 icon = Icons.Default.VisibilityOff,
@@ -226,19 +250,21 @@ fun ItemContextMenuSheet(
 }
 
 /**
- * Shared top customization bar for context menus: a clickable 54.dp pill preview that opens
- * customization, paired with an App Info icon button for installed apps.
+ * Shared top customization bar for context menus: apps and shortcuts edit the title in
+ * place and open the icon customizer from the icon; games open the poster/name modal.
  */
 @Composable
 internal fun ContextMenuHeaderBar(
     item: GameItem,
     subtitle: String,
-    showNsfwPoster: Boolean = false,
     onCustomize: () -> Unit,
     onOpenAppInfo: () -> Unit,
     headerTestTag: String = "context_menu_header",
-    appInfoTestTag: String = "context_menu_app_info"
+    appInfoTestTag: String = "context_menu_app_info",
+    onRenameTitle: ((String) -> Unit)? = null
 ) {
+    // Apps and shortcuts rename in place and open the icon customizer from the icon.
+    val canEditTitle = !item.isGame && onRenameTitle != null
     // The header pill stays transparent until it is pressed or focused with a controller.
     val headerInteractionSource = remember { MutableInteractionSource() }
     val headerPressed by headerInteractionSource.collectIsPressedAsState()
@@ -251,6 +277,42 @@ internal fun ContextMenuHeaderBar(
         },
         label = "context_menu_header_background"
     )
+
+    var isEditingTitle by remember(item.id) { mutableStateOf(false) }
+    var titleValue by remember(item.id) { mutableStateOf(TextFieldValue(item.title)) }
+    var titleHadFocus by remember(item.id) { mutableStateOf(false) }
+    val titleFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(item.id, item.title) {
+        if (!isEditingTitle) {
+            titleValue = TextFieldValue(item.title)
+        }
+    }
+
+    LaunchedEffect(isEditingTitle) {
+        if (isEditingTitle) {
+            titleValue = TextFieldValue(
+                text = item.title,
+                selection = TextRange(0, item.title.length)
+            )
+            withFrameNanos { }
+            runCatching { titleFocusRequester.requestFocus() }
+        } else {
+            titleHadFocus = false
+        }
+    }
+
+    val commitTitle = {
+        if (isEditingTitle) {
+            val trimmed = titleValue.text.trim()
+            if (trimmed.isNotBlank() && trimmed != item.title) {
+                onRenameTitle?.invoke(trimmed)
+            }
+            isEditingTitle = false
+            keyboardController?.hide()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -270,10 +332,16 @@ internal fun ContextMenuHeaderBar(
                         Modifier
                     }
                 )
-                .clickable(
-                    interactionSource = headerInteractionSource,
-                    indication = null,
-                    onClick = onCustomize
+                .then(
+                    if (!canEditTitle) {
+                        Modifier.clickable(
+                            interactionSource = headerInteractionSource,
+                            indication = null,
+                            onClick = onCustomize
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
                 .padding(end = 16.dp)
                 .testTag(headerTestTag),
@@ -281,14 +349,31 @@ internal fun ContextMenuHeaderBar(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (!item.isGame) {
-                AppIcon(app = item, size = 54.dp)
-            } else {
-                val activePoster = if (showNsfwPoster && !item.nsfwPosterUrl.isNullOrBlank()) {
-                    item.nsfwPosterUrl
-                } else {
-                    item.posterUrl
+                val iconInteraction = remember { MutableInteractionSource() }
+                val iconFocused by iconInteraction.collectIsFocusedAsState()
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (iconFocused) {
+                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable(
+                            interactionSource = iconInteraction,
+                            indication = null,
+                            onClick = onCustomize
+                        )
+                        .testTag("${headerTestTag}_icon"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppIcon(app = item, size = 54.dp)
                 }
-                val previewImage = activePoster ?: item.heroBannerUrl ?: item.iconUrl
+            } else {
+                val previewImage = item.posterUrl ?: item.heroBannerUrl ?: item.iconUrl
                 Box(
                     modifier = Modifier
                         .size(54.dp)
@@ -320,14 +405,57 @@ internal fun ContextMenuHeaderBar(
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (canEditTitle) {
+                    if (isEditingTitle) {
+                        BasicTextField(
+                            value = titleValue,
+                            onValueChange = { titleValue = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { commitTitle() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(titleFocusRequester)
+                                .onFocusChanged { state ->
+                                    if (state.isFocused) {
+                                        titleHadFocus = true
+                                    } else if (titleHadFocus && isEditingTitle) {
+                                        commitTitle()
+                                    }
+                                }
+                                .testTag("context_menu_title_input")
+                        )
+                    } else {
+                        Text(
+                            text = item.title,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(NexusShape.control)
+                                .clickable { isEditingTitle = true }
+                                .testTag("context_menu_title")
+                        )
+                    }
+                } else {
+                    Text(
+                        text = item.title,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,

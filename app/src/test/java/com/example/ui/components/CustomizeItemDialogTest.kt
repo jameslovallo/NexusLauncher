@@ -49,9 +49,9 @@ class CustomizeItemDialogTest {
                     iconPackIcons = listOf(IconPackIcon("ic_spotify", "Spotify")),
                     canResetIcon = true,
                     onApplyTitle = { _, _ -> },
-                    onApplyPoster = { _, _, _, _ -> },
-                    onSetOverlayLogo = { _, _, _, _ -> },
-                    onUpdateLogoUrl = { _, _, _ -> },
+                    onApplyPoster = { _, _, _ -> },
+                    onSetOverlayLogo = { _, _, _ -> },
+                    onUpdateLogoUrl = { _, _ -> },
                     onSelectIconPackIcon = { _, _, _ -> },
                     onResetIcon = {},
                     onDismiss = {}
@@ -120,9 +120,9 @@ class CustomizeItemDialogTest {
                     item = game,
                     steamGridDbApiKey = null,
                     onApplyTitle = { _, _ -> },
-                    onApplyPoster = { _, _, _, _ -> },
-                    onSetOverlayLogo = { _, _, _, _ -> },
-                    onUpdateLogoUrl = { _, _, _ -> },
+                    onApplyPoster = { _, _, _ -> },
+                    onSetOverlayLogo = { _, _, _ -> },
+                    onUpdateLogoUrl = { _, _ -> },
                     onSelectIconPackIcon = { _, _, _ -> },
                     onDismiss = {}
                 )
@@ -158,9 +158,9 @@ class CustomizeItemDialogTest {
                     steamGridDbApiKey = null,
                     canResetIcon = false,
                     onApplyTitle = { _, _ -> },
-                    onApplyPoster = { _, _, _, _ -> },
-                    onSetOverlayLogo = { _, _, _, _ -> },
-                    onUpdateLogoUrl = { _, _, _ -> },
+                    onApplyPoster = { _, _, _ -> },
+                    onSetOverlayLogo = { _, _, _ -> },
+                    onUpdateLogoUrl = { _, _ -> },
                     onSelectIconPackIcon = { _, _, _ -> },
                     onDismiss = {}
                 )

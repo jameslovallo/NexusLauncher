@@ -219,7 +219,8 @@ fun SettingsModal(
     appGridColumns: Int = 0,
     onSetTvWallpaper: (Uri) -> Unit = {},
     onClearTvWallpaper: () -> Unit = {},
-    onSetAppGridColumns: (Int) -> Unit = {}
+    onSetAppGridColumns: (Int) -> Unit = {},
+    onResetAllPosters: () -> Unit = {}
 ) {
     var apiKeyInput by remember { mutableStateOf(steamGridDbApiKey ?: "") }
     var zipInput by remember(weatherZip) { mutableStateOf(weatherZip) }
@@ -1157,10 +1158,7 @@ fun SettingsModal(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SettingsSection(
-                title = "SteamGridDB API Key",
-                description = "Improves artwork matching for imported games."
-            ) {
+            SettingsSection(title = "SteamGridDB API Key") {
                 OutlinedTextField(
                     value = apiKeyInput,
                     onValueChange = { value ->
@@ -1200,24 +1198,42 @@ fun SettingsModal(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Show NSFW posters",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Hiding NSFW posters keeps saved art in your library.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Show NSFW posters in search",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = steamGridDbIncludeNsfw,
                         onCheckedChange = onSteamGridDbIncludeNsfwChange,
                         modifier = Modifier.testTag("steamgriddb_nsfw_toggle")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                val resetPostersInteraction = remember { MutableInteractionSource() }
+                OutlinedButton(
+                    onClick = onResetAllPosters,
+                    interactionSource = resetPostersInteraction,
+                    shape = NexusShape.control,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .tvFocusBorder(resetPostersInteraction, shape = NexusShape.control)
+                        .testTag("reset_all_posters_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Reset all posters to defaults",
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }

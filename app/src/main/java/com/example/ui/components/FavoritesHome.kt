@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -921,6 +922,9 @@ private fun FavoritesClockAndDate(
 fun FavoriteActionsSheet(
     item: GameItem,
     onCustomize: () -> Unit,
+    onRenameTitle: ((String) -> Unit)? = null,
+    canResetNameAndIcon: Boolean = false,
+    onResetNameAndIcon: () -> Unit = {},
     onOpenAppInfo: () -> Unit,
     onEditFavorites: () -> Unit,
     onMoveToFolder: () -> Unit = {},
@@ -956,7 +960,8 @@ fun FavoriteActionsSheet(
                 onCustomize = onCustomize,
                 onOpenAppInfo = onOpenAppInfo,
                 headerTestTag = "favorite_context_menu_header",
-                appInfoTestTag = "favorite_context_menu_app_info"
+                appInfoTestTag = "favorite_context_menu_app_info",
+                onRenameTitle = onRenameTitle
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -987,6 +992,15 @@ fun FavoriteActionsSheet(
                 onClick = onEditFavorites,
                 testTag = "favorite_action_edit"
             )
+
+            if (canResetNameAndIcon) {
+                FavoriteActionRow(
+                    icon = Icons.Default.RestartAlt,
+                    title = "Reset name and icon",
+                    onClick = onResetNameAndIcon,
+                    testTag = "favorite_action_reset_name_icon"
+                )
+            }
 
             FavoriteActionRow(
                 icon = Icons.Default.Favorite,

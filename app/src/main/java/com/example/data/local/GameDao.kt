@@ -150,8 +150,8 @@ interface GameDao {
     @Query("UPDATE games SET iconUrl = :iconUrl WHERE id = :id")
     suspend fun updateIconUrl(id: String, iconUrl: String?)
 
-    @Query("UPDATE games SET title = :title, nsfwPosterUrl = :nsfwPosterUrl, isCustomized = 1 WHERE id = :id")
-    suspend fun updateTitleAndNsfwPoster(id: String, title: String, nsfwPosterUrl: String?)
+    @Query("UPDATE games SET title = :title, iconUrl = :iconUrl, isCustomized = 0 WHERE id = :id")
+    suspend fun resetTitleAndIcon(id: String, title: String, iconUrl: String?)
 
     @Query("UPDATE games SET title = :title, overlayLogo = :overlayLogo, logoUrl = :logoUrl, isCustomized = 1 WHERE id = :id")
     suspend fun updateTitleAndLogoOverlay(id: String, title: String, overlayLogo: Boolean, logoUrl: String?)
@@ -159,11 +159,8 @@ interface GameDao {
     @Query("UPDATE games SET logoUrl = :logoUrl WHERE id = :id")
     suspend fun updateLogoUrl(id: String, logoUrl: String?)
 
-    @Query("UPDATE games SET title = :title, overlayNsfwLogo = :overlayNsfwLogo, nsfwLogoUrl = :nsfwLogoUrl, isCustomized = 1 WHERE id = :id")
-    suspend fun updateTitleAndNsfwOverlay(id: String, title: String, overlayNsfwLogo: Boolean, nsfwLogoUrl: String?)
-
-    @Query("UPDATE games SET nsfwLogoUrl = :nsfwLogoUrl WHERE id = :id")
-    suspend fun updateNsfwLogoUrl(id: String, nsfwLogoUrl: String?)
+    @Query("UPDATE games SET posterUrl = NULL, customArtworkSource = NULL, logoUrl = NULL, overlayLogo = 0 WHERE id = :id")
+    suspend fun resetArtwork(id: String)
 
     @Query("DELETE FROM games WHERE id = :id")
     suspend fun deleteGameById(id: String)

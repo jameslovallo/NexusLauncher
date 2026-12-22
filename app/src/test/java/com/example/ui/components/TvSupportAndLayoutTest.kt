@@ -1377,11 +1377,8 @@ class TvSupportAndLayoutTest {
         composeRule.waitForIdle()
         assertEquals(1, driveConnectClicks)
 
-        // SteamGridDB copy updates.
-        composeRule.onNodeWithText("Improves artwork matching for imported games.")
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("Hiding NSFW posters keeps saved art in your library.")
+        // Reset posters button is available in the SteamGridDB section.
+        composeRule.onNodeWithTag("reset_all_posters_button")
             .performScrollTo()
             .assertIsDisplayed()
 

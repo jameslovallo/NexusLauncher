@@ -159,6 +159,7 @@ import com.example.ui.components.FavoritesHome
 import com.example.ui.components.FolderAppsManageSheet
 import com.example.ui.components.FolderContentsSheet
 import com.example.ui.components.FolderPickerSheet
+import com.example.ui.components.IconCustomizerDialog
 import com.example.ui.components.ItemContextMenuSheet
 import com.example.ui.components.LocalFolderPreviewItems
 import com.example.ui.components.LocalThemedAppIcons
@@ -1124,7 +1125,6 @@ fun DashboardScreen(
                                                     games = gamesDisplay,
                                                     focusedItemId = focusedItemId,
                                                     showFocusEffects = showFocusEffects,
-                                                    showNsfwPoster = steamGridDbIncludeNsfw,
                                                     prefetchEnabled = isGamesInView,
                                                     firstItemFocusRequester = gamesFirstFocusRequester,
                                                     itemFocusRequester = gamesItemFocusRequester,
@@ -1450,10 +1450,12 @@ fun DashboardScreen(
                 val target = contextMenuItem!!
                 ItemContextMenuSheet(
                     item = target,
-                    showNsfwPoster = steamGridDbIncludeNsfw,
                     canDelete = canDeleteContextMenuItem,
                     isFavoritesFull = favoriteApps.size >= GameRepository.MAX_FAVORITES,
                     onCustomize = { viewModel.openEditCustomizer(target) },
+                    onRenameTitle = { newTitle -> viewModel.renameItem(target.id, newTitle) },
+                    canResetNameAndIcon = viewModel.canResetNameAndIcon(target),
+                    onResetNameAndIcon = { viewModel.resetNameAndIcon(target) },
                     onMove = {
                         if (target.isGame) {
                             viewModel.moveItemToApps(target)
@@ -1478,6 +1480,9 @@ fun DashboardScreen(
                 FavoriteActionsSheet(
                     item = favorite,
                     onCustomize = { viewModel.openEditCustomizer(favorite) },
+                    onRenameTitle = { newTitle -> viewModel.renameItem(favorite.id, newTitle) },
+                    canResetNameAndIcon = viewModel.canResetNameAndIcon(favorite),
+                    onResetNameAndIcon = { viewModel.resetNameAndIcon(favorite) },
                     onOpenAppInfo = { viewModel.openAppInfo(favorite) },
                     onEditFavorites = { viewModel.openFavoritesEditor() },
                     onMoveToFolder = { viewModel.openFolderPicker(favorite) },
@@ -1856,38 +1861,61 @@ private fun DashboardCustomizeOverlay(
             selectedCustomUrlOverrides.containsKey(item.id) ||
             hasCustomAppIconUrl(item.iconUrl)
         )
-    CustomizeItemDialog(
-        item = item,
-        steamGridDbApiKey = steamGridDbApiKey,
-        includeNsfw = includeNsfw,
-        iconPack = installedIconPacks.firstOrNull {
-            it.packageName == selectedIconPack
-        },
-        activeThemeKey = IconPackOverridesStore.themeKey(selectedIconPack),
-        iconPackIcons = iconPackIcons,
-        isLoadingIconPackIcons = isLoadingIconPackIcons,
-        selectedPackDrawable = selectedPackDrawable,
-        canResetIcon = canResetIcon,
-        onApplyTitle = { id, newTitle ->
-            viewModel.applyItemTitle(id, newTitle)
-        },
-        onApplyPoster = { id, newTitle, isNsfwSlot, artworkUrl ->
-            viewModel.applyItemPoster(id, newTitle, isNsfwSlot, artworkUrl)
-        },
-        onSetOverlayLogo = { id, newTitle, isNsfwSlot, enabled ->
-            viewModel.setItemLogoOverlay(id, newTitle, isNsfwSlot, enabled)
-        },
-        onUpdateLogoUrl = { id, isNsfwSlot, logoUrl ->
-            viewModel.updateItemLogoUrl(id, isNsfwSlot, logoUrl)
-        },
-        onSelectIconPackIcon = { id, newTitle, drawableName ->
-            viewModel.applyItemIconFromPack(id, newTitle, drawableName)
-        },
-        onResetIcon = { id ->
-            viewModel.resetItemIcon(id)
-        },
-        onDismiss = { viewModel.closeEditCustomizer() }
-    )
+    val activePack = installedIconPacks.firstOrNull {
+        it.packageName == selectedIconPack
+    }
+    if (item.isGame) {
+        CustomizeItemDialog(
+            item = item,
+            steamGridDbApiKey = steamGridDbApiKey,
+            includeNsfw = includeNsfw,
+            iconPack = activePack,
+            activeThemeKey = IconPackOverridesStore.themeKey(selectedIconPack),
+            iconPackIcons = iconPackIcons,
+            isLoadingIconPackIcons = isLoadingIconPackIcons,
+            selectedPackDrawable = selectedPackDrawable,
+            canResetIcon = canResetIcon,
+            onApplyTitle = { id, newTitle ->
+                viewModel.applyItemTitle(id, newTitle)
+            },
+            onApplyPoster = { id, newTitle, artworkUrl ->
+                viewModel.applyItemPoster(id, newTitle, artworkUrl)
+            },
+            onSetOverlayLogo = { id, newTitle, enabled ->
+                viewModel.setItemLogoOverlay(id, newTitle, enabled)
+            },
+            onUpdateLogoUrl = { id, logoUrl ->
+                viewModel.updateItemLogoUrl(id, logoUrl)
+            },
+            onSelectIconPackIcon = { id, newTitle, drawableName ->
+                viewModel.applyItemIconFromPack(id, newTitle, drawableName)
+            },
+            onResetIcon = { id ->
+                viewModel.resetItemIcon(id)
+            },
+            onDismiss = { viewModel.closeEditCustomizer() }
+        )
+    } else {
+        IconCustomizerDialog(
+            item = item,
+            iconPack = activePack,
+            activeThemeKey = IconPackOverridesStore.themeKey(selectedIconPack),
+            iconPackIcons = iconPackIcons,
+            isLoadingIconPackIcons = isLoadingIconPackIcons,
+            selectedPackDrawable = selectedPackDrawable,
+            canResetIcon = canResetIcon,
+            onApplyIcon = { id, iconUrl ->
+                viewModel.applyItemPoster(id, item.title, iconUrl)
+            },
+            onSelectIconPackIcon = { id, drawableName ->
+                viewModel.applyItemIconFromPack(id, item.title, drawableName)
+            },
+            onResetIcon = { id ->
+                viewModel.resetItemIcon(id)
+            },
+            onDismiss = { viewModel.closeEditCustomizer() }
+        )
+    }
 }
 
 @Composable
@@ -1993,7 +2021,8 @@ private fun DashboardSettingsOverlay(
         appGridColumns = appGridColumns,
         onSetTvWallpaper = { viewModel.setTvWallpaper(it) },
         onClearTvWallpaper = { viewModel.clearTvWallpaper() },
-        onSetAppGridColumns = { viewModel.setAppGridColumns(it) }
+        onSetAppGridColumns = { viewModel.setAppGridColumns(it) },
+        onResetAllPosters = { viewModel.resetAllPostersToDefaults() }
     )
 }
 
@@ -2003,7 +2032,6 @@ private fun GamesPosterGrid(
     games: List<GameItem>,
     focusedItemId: String?,
     showFocusEffects: Boolean,
-    showNsfwPoster: Boolean,
     prefetchEnabled: Boolean = true,
     firstItemFocusRequester: FocusRequester? = null,
     itemFocusRequester: ((String) -> FocusRequester)? = null,
@@ -2144,7 +2172,6 @@ private fun GamesPosterGrid(
 
             PrefetchPosterImages(
                 games = games,
-                showNsfwPoster = showNsfwPoster,
                 posterWidthPx = compactPosterWidthPx,
                 posterHeightPx = compactPosterHeightPx,
                 enabled = prefetchEnabled,
@@ -2192,7 +2219,6 @@ private fun GamesPosterGrid(
                         isFocused = isFocused,
                         showFocusEffects = showFocusEffects,
                         showFocusOutline = false,
-                        showNsfwPoster = showNsfwPoster,
                         posterWidthPx = compactPosterWidthPx,
                         posterHeightPx = compactPosterHeightPx,
                         onClick = handleClick,
@@ -2237,7 +2263,6 @@ private fun GamesPosterGrid(
 
         PrefetchPosterImages(
             games = games,
-            showNsfwPoster = showNsfwPoster,
             posterWidthPx = posterWidthPx,
             posterHeightPx = posterHeightPx,
             enabled = prefetchEnabled,
@@ -2300,7 +2325,6 @@ private fun GamesPosterGrid(
                         game = game,
                         isFocused = game.id == focusedItemId && showFocusEffects,
                         showFocusEffects = showFocusEffects,
-                        showNsfwPoster = showNsfwPoster,
                         posterWidthPx = posterWidthPx,
                         posterHeightPx = posterHeightPx,
                         onClick = handleClick,
@@ -2323,14 +2347,13 @@ private fun GamesPosterGrid(
 @Composable
 private fun PrefetchPosterImages(
     games: List<GameItem>,
-    showNsfwPoster: Boolean,
     posterWidthPx: Int,
     posterHeightPx: Int,
     enabled: Boolean,
     visibleRangeProvider: () -> Pair<Int, Int>,
 ) {
     val context = LocalContext.current
-    LaunchedEffect(enabled, games, showNsfwPoster, posterWidthPx, posterHeightPx) {
+    LaunchedEffect(enabled, games, posterWidthPx, posterHeightPx) {
         if (!enabled || games.isEmpty()) return@LaunchedEffect
         val loader = context.imageLoader
         val enqueuedUrls = HashSet<String>()
@@ -2342,8 +2365,7 @@ private fun PrefetchPosterImages(
                 val end = (lastVisible + 12).coerceAtMost(games.lastIndex)
                 for (i in start..end) {
                     val game = games[i]
-                    val showingNsfw = showNsfwPoster && !game.nsfwPosterUrl.isNullOrBlank()
-                    val activePoster = if (showingNsfw) game.nsfwPosterUrl else game.posterUrl
+                    val activePoster = game.posterUrl
                     val imageUrl = activePoster ?: game.heroBannerUrl ?: game.iconUrl
                     if (!imageUrl.isNullOrBlank() && enqueuedUrls.add(imageUrl)) {
                         loader.enqueue(
@@ -2355,10 +2377,9 @@ private fun PrefetchPosterImages(
                             )
                         )
                     }
-                    val activeLogoOverlay = if (showingNsfw) game.overlayNsfwLogo else game.overlayLogo
-                    val activeLogoUrl = if (showingNsfw) game.nsfwLogoUrl else game.logoUrl
+                    val activeLogoUrl = game.logoUrl
                     if (
-                        activeLogoOverlay &&
+                        game.overlayLogo &&
                         !activeLogoUrl.isNullOrBlank() &&
                         !activePoster.isNullOrBlank() &&
                         enqueuedUrls.add("logo:$activeLogoUrl")
