@@ -585,7 +585,7 @@ fun SettingsModal(
                                         when (source) {
                                             RecentMediaSource.WATCH_NEXT ->
                                                 watchNextPermissionLauncher.launch(
-                                                    Manifest.permission.READ_TV_LISTINGS
+                                                    RecentMediaService.WATCH_NEXT_PERMISSION
                                                 )
                                             RecentMediaSource.LOCAL_MEDIA ->
                                                 localMediaPermissionLauncher.launch(

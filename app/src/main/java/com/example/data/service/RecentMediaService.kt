@@ -386,13 +386,14 @@ class RecentMediaService(private val context: Context) {
 
     companion object {
         const val MAX_ITEMS = 24
+        const val WATCH_NEXT_PERMISSION = "android.permission.READ_TV_LISTINGS"
         private const val RECENT_APPS_LOOKBACK_MS = 7L * 24L * 60L * 60L * 1000L
         private val WATCH_NEXT_URI: Uri = Uri.parse("content://android.media.tv/watch_next_program")
 
         fun hasWatchNextAccess(context: Context): Boolean =
             ContextCompat.checkSelfPermission(
                 context,
-                "android.permission.READ_TV_LISTINGS"
+                WATCH_NEXT_PERMISSION
             ) == PackageManager.PERMISSION_GRANTED
 
         fun hasNotificationAccess(context: Context): Boolean {
