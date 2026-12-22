@@ -250,8 +250,8 @@ fun ItemContextMenuSheet(
 }
 
 /**
- * Shared top customization bar for context menus: apps and shortcuts edit the title in
- * place and open the icon customizer from the icon; games open the poster/name modal.
+ * Shared top customization bar for context menus: apps, shortcuts and games edit the title
+ * in place and open the customizer from the icon or poster.
  */
 @Composable
 internal fun ContextMenuHeaderBar(
@@ -263,8 +263,8 @@ internal fun ContextMenuHeaderBar(
     appInfoTestTag: String = "context_menu_app_info",
     onRenameTitle: ((String) -> Unit)? = null
 ) {
-    // Apps and shortcuts rename in place and open the icon customizer from the icon.
-    val canEditTitle = !item.isGame && onRenameTitle != null
+    // Every item renames in place and opens its customizer from the icon or poster.
+    val canEditTitle = onRenameTitle != null
     // The header pill stays transparent until it is pressed or focused with a controller.
     val headerInteractionSource = remember { MutableInteractionSource() }
     val headerPressed by headerInteractionSource.collectIsPressedAsState()
@@ -374,11 +374,26 @@ internal fun ContextMenuHeaderBar(
                 }
             } else {
                 val previewImage = item.posterUrl ?: item.heroBannerUrl ?: item.iconUrl
+                val posterInteraction = remember { MutableInteractionSource() }
+                val posterFocused by posterInteraction.collectIsFocusedAsState()
                 Box(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .then(
+                            if (posterFocused) {
+                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable(
+                            interactionSource = posterInteraction,
+                            indication = null,
+                            onClick = onCustomize
+                        )
+                        .testTag("${headerTestTag}_poster"),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!previewImage.isNullOrBlank()) {

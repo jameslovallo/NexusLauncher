@@ -27,7 +27,7 @@ class CustomizeItemDialogTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `landscape wide sheet places app name reset button and tabs in left column and content in right column`() {
+    fun `landscape wide sheet places app reset button and tabs in left column and content in right column`() {
         val app = GameItem(
             id = "app_test",
             title = "Spotify",
@@ -48,7 +48,6 @@ class CustomizeItemDialogTest {
                     iconPack = pack,
                     iconPackIcons = listOf(IconPackIcon("ic_spotify", "Spotify")),
                     canResetIcon = true,
-                    onApplyTitle = { _, _ -> },
                     onApplyPoster = { _, _, _ -> },
                     onSetOverlayLogo = { _, _, _ -> },
                     onUpdateLogoUrl = { _, _ -> },
@@ -74,9 +73,6 @@ class CustomizeItemDialogTest {
             leftBounds.right <= rightBounds.left
         )
 
-        val nameBounds = composeRule.onNodeWithTag("customize_name_input")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
         val resetBounds = composeRule.onNodeWithTag("customize_reset_icon_button")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
@@ -87,7 +83,6 @@ class CustomizeItemDialogTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
 
-        assertTrue(nameBounds.right <= leftBounds.right + androidx.compose.ui.unit.Dp(1f))
         assertTrue(resetBounds.right <= leftBounds.right + androidx.compose.ui.unit.Dp(1f))
         assertTrue(localPhotoTabBounds.right <= leftBounds.right + androidx.compose.ui.unit.Dp(1f))
         assertTrue(customUrlTabBounds.right <= leftBounds.right + androidx.compose.ui.unit.Dp(1f))
@@ -119,7 +114,6 @@ class CustomizeItemDialogTest {
                 CustomizeItemDialog(
                     item = game,
                     steamGridDbApiKey = null,
-                    onApplyTitle = { _, _ -> },
                     onApplyPoster = { _, _, _ -> },
                     onSetOverlayLogo = { _, _, _ -> },
                     onUpdateLogoUrl = { _, _ -> },
@@ -157,7 +151,6 @@ class CustomizeItemDialogTest {
                     item = app,
                     steamGridDbApiKey = null,
                     canResetIcon = false,
-                    onApplyTitle = { _, _ -> },
                     onApplyPoster = { _, _, _ -> },
                     onSetOverlayLogo = { _, _, _ -> },
                     onUpdateLogoUrl = { _, _ -> },

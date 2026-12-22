@@ -1936,9 +1936,6 @@ private fun DashboardCustomizeOverlay(
             isLoadingIconPackIcons = isLoadingIconPackIcons,
             selectedPackDrawable = selectedPackDrawable,
             canResetIcon = canResetIcon,
-            onApplyTitle = { id, newTitle ->
-                viewModel.applyItemTitle(id, newTitle)
-            },
             onApplyPoster = { id, newTitle, artworkUrl ->
                 viewModel.applyItemPoster(id, newTitle, artworkUrl)
             },

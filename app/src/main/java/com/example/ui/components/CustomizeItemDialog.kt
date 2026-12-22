@@ -38,8 +38,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -50,6 +48,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -83,10 +82,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -142,7 +139,6 @@ fun CustomizeItemDialog(
     isLoadingIconPackIcons: Boolean = false,
     selectedPackDrawable: String? = null,
     canResetIcon: Boolean = false,
-    onApplyTitle: (id: String, newTitle: String) -> Unit,
     onApplyPoster: (id: String, newTitle: String, artworkUrl: String?) -> Unit,
     onSetOverlayLogo: (id: String, newTitle: String, enabled: Boolean) -> Unit,
     onUpdateLogoUrl: (id: String, logoUrl: String?) -> Unit,
@@ -166,7 +162,6 @@ fun CustomizeItemDialog(
             }
         }
     }
-    var title by remember(item.id) { mutableStateOf(item.title) }
     var selectedTab by remember(item.id, item.isGame) { mutableStateOf(tabs.first()) }
     // The Icon Theme tab disappears if the active pack is removed while the sheet is open.
     LaunchedEffect(tabs) {
@@ -182,7 +177,6 @@ fun CustomizeItemDialog(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val keyboardController = LocalSoftwareKeyboardController.current
 
     val activeSlotUrl = if (item.isGame) item.posterUrl else item.iconUrl
     val hasAssignedPoster = !activeSlotUrl.isNullOrBlank()
@@ -190,12 +184,7 @@ fun CustomizeItemDialog(
     val activeOverlay = item.overlayLogo
     val showLogoOverlay = item.isGame && activeOverlay && !activeLogoUrl.isNullOrBlank()
 
-    val commitTitleAndDismiss = {
-        onApplyTitle(item.id, title)
-        onDismiss()
-    }
-
-    BackHandler(onBack = commitTitleAndDismiss)
+    BackHandler(onBack = onDismiss)
 
     // Local file and photo pickers (both copy into app-private storage so URIs persist).
     val applyPickedUri: (Uri?) -> Unit = { uri ->
@@ -207,7 +196,7 @@ fun CustomizeItemDialog(
                     copyPickedImage(context, item.id, slotSuffix, uri)
                 }
                 val resolvedUrl = stored ?: uri.toString()
-                onApplyPoster(item.id, title, resolvedUrl)
+                onApplyPoster(item.id, item.title, resolvedUrl)
             }
         }
     }
@@ -223,7 +212,7 @@ fun CustomizeItemDialog(
     )
 
     LaunchedEffect(
-        title,
+        item.title,
         includeNsfw,
         item.isGame,
         item.overlayLogo
@@ -233,7 +222,7 @@ fun CustomizeItemDialog(
             isSearching = false
             return@LaunchedEffect
         }
-        val query = title.trim()
+        val query = item.title.trim()
         if (query.isBlank()) {
             searchResults = emptyList()
             isSearching = false
@@ -264,7 +253,7 @@ fun CustomizeItemDialog(
     }
 
     ModalBottomSheet(
-        onDismissRequest = commitTitleAndDismiss,
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = if (isWideSheetScreen) 900.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -298,16 +287,44 @@ fun CustomizeItemDialog(
                         ) {
                             AppIcon(app = item, size = 44.dp)
                         }
+                    } else {
+                        val previewImage = item.posterUrl ?: item.heroBannerUrl ?: item.iconUrl
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(NexusShape.control)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .testTag("customize_poster_preview"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!previewImage.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = previewImage,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(NexusShape.control)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.SportsEsports,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
                     }
                     Column {
                         Text(
-                            text = "Customize Name & Artwork",
+                            text = "Customize Artwork",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = item.displayCategory,
+                            text = item.title,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -316,7 +333,7 @@ fun CustomizeItemDialog(
 
                 val closeInteraction = remember { MutableInteractionSource() }
                 IconButton(
-                    onClick = commitTitleAndDismiss,
+                    onClick = onDismiss,
                     interactionSource = closeInteraction,
                     modifier = Modifier
                         .focusRequester(closeFocusRequester)
@@ -329,24 +346,8 @@ fun CustomizeItemDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val renderDisplayNameAndAction: @Composable () -> Unit = {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Display Name") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            onApplyTitle(item.id, title)
-                            keyboardController?.hide()
-                        }
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("customize_name_input")
-                )
-
+            val renderAction: @Composable () -> Unit = {
                 if (item.isGame) {
-                    Spacer(modifier = Modifier.height(6.dp))
                     val overlayRowInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
@@ -355,7 +356,7 @@ fun CustomizeItemDialog(
                             .clip(NexusShape.control)
                             .tvFocusBorder(overlayRowInteraction, shape = NexusShape.control)
                             .clickable(interactionSource = overlayRowInteraction, indication = null) {
-                                onSetOverlayLogo(item.id, title, !activeOverlay)
+                                onSetOverlayLogo(item.id, item.title, !activeOverlay)
                             }
                             .padding(horizontal = 4.dp)
                             .testTag("customize_overlay_logo_row"),
@@ -364,7 +365,7 @@ fun CustomizeItemDialog(
                         Checkbox(
                             checked = activeOverlay,
                             onCheckedChange = { checked ->
-                                onSetOverlayLogo(item.id, title, checked)
+                                onSetOverlayLogo(item.id, item.title, checked)
                             },
                             modifier = Modifier
                                 .focusProperties { canFocus = false }
@@ -472,6 +473,7 @@ fun CustomizeItemDialog(
                                     LazyVerticalGrid(
                                         columns = GridCells.Fixed(columns),
                                         state = gridState,
+                                        contentPadding = PaddingValues(vertical = 8.dp),
                                         verticalArrangement = Arrangement.spacedBy(spacing),
                                         horizontalArrangement = Arrangement.spacedBy(spacing),
                                         modifier = Modifier.fillMaxSize().testTag("customize_poster_grid")
@@ -484,7 +486,7 @@ fun CustomizeItemDialog(
                                                     isSelected = true,
                                                     logoOverlayUrl = if (showLogoOverlay) activeLogoUrl else null,
                                                     onClick = {
-                                                        onApplyPoster(item.id, title, null)
+                                                        onApplyPoster(item.id, item.title, null)
                                                     },
                                                     modifier = Modifier
                                                         .focusRequester(posterRequesters[0])
@@ -541,7 +543,7 @@ fun CustomizeItemDialog(
                                                     onClick = {
                                                         onApplyPoster(
                                                             item.id,
-                                                            title,
+                                                            item.title,
                                                             option.fullUrl
                                                         )
                                                     },
@@ -681,7 +683,7 @@ fun CustomizeItemDialog(
                                                     onClick = {
                                                         onSelectIconPackIcon(
                                                             item.id,
-                                                            title,
+                                                            item.title,
                                                             icon.drawableName
                                                         )
                                                     },
@@ -783,7 +785,7 @@ fun CustomizeItemDialog(
                                     if (customUrlInput.isNotBlank()) {
                                         onApplyPoster(
                                             item.id,
-                                            title,
+                                            item.title,
                                             customUrlInput.trim()
                                         )
                                     }
@@ -822,7 +824,7 @@ fun CustomizeItemDialog(
                                 .verticalScroll(rememberScrollState())
                                 .testTag("customize_left_column")
                         ) {
-                            renderDisplayNameAndAction()
+                            renderAction()
 
                             Spacer(modifier = Modifier.height(12.dp))
 
@@ -903,7 +905,7 @@ fun CustomizeItemDialog(
                             .fillMaxSize()
                             .testTag("customize_single_column_layout")
                     ) {
-                        renderDisplayNameAndAction()
+                        renderAction()
 
                         Spacer(modifier = Modifier.height(10.dp))
 
