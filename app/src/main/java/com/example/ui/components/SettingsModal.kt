@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContract
@@ -41,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -52,10 +54,13 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
@@ -91,6 +96,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -135,6 +141,8 @@ import com.example.data.service.CalendarApp
 import com.example.data.service.DriveDeviceCodeSession
 import com.example.data.service.IconPackInfo
 import com.example.data.service.LibrarySyncMode
+import com.example.data.service.RecentMediaService
+import com.example.data.service.RecentMediaSource
 import com.example.data.service.TemperatureUnit
 import com.example.data.service.WeatherApp
 import com.example.data.service.WeatherInfo
@@ -220,7 +228,10 @@ fun SettingsModal(
     onSetTvWallpaper: (Uri) -> Unit = {},
     onClearTvWallpaper: () -> Unit = {},
     onSetAppGridColumns: (Int) -> Unit = {},
-    onResetAllPosters: () -> Unit = {}
+    onResetAllPosters: () -> Unit = {},
+    recentMediaSources: Set<RecentMediaSource> = emptySet(),
+    onToggleRecentMediaSource: (RecentMediaSource, Boolean) -> Unit = { _, _ -> },
+    onRefreshRecentMedia: () -> Unit = {}
 ) {
     var apiKeyInput by remember { mutableStateOf(steamGridDbApiKey ?: "") }
     var zipInput by remember(weatherZip) { mutableStateOf(weatherZip) }
@@ -235,9 +246,11 @@ fun SettingsModal(
     // comes back to the foreground (for example after the accessibility settings screen).
     var isDefault by remember { mutableStateOf(isDefaultLauncher()) }
     var overrideEnabled by remember { mutableStateOf(isHomeOverrideEnabled()) }
+    var recentAccessNonce by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         isDefault = isDefaultLauncher()
         overrideEnabled = isHomeOverrideEnabled()
+        recentAccessNonce += 1
     }
 
     var locationGranted by remember {
@@ -316,6 +329,14 @@ fun SettingsModal(
     ) { uri ->
         if (uri != null) onSetTvWallpaper(uri)
     }
+
+    val recentMediaService = remember(context) { RecentMediaService(context) }
+    val watchNextPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { onRefreshRecentMedia() }
+    val localMediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { onRefreshRecentMedia() }
 
     BackHandler(onBack = onDismiss)
 
@@ -531,6 +552,81 @@ fun SettingsModal(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Increase columns"
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SettingsSection(
+                    title = "Recently Viewed",
+                    description = "Choose which sources appear on the TV tab."
+                ) {
+                    val recentAccessStates = remember(recentMediaSources, recentAccessNonce) {
+                        RecentMediaSource.entries.associateWith { recentMediaService.hasAccess(it) }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RecentMediaSource.entries.forEach { source ->
+                            val enabled = source in recentMediaSources
+                            val needsAccess = enabled && recentAccessStates[source] != true
+                            val sourceInteraction = remember(source) { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(NexusShape.control)
+                                    .tvFocusBorder(sourceInteraction, shape = NexusShape.control)
+                                    .clickable(
+                                        interactionSource = sourceInteraction,
+                                        indication = null
+                                    ) {
+                                        val enable = !enabled
+                                        onToggleRecentMediaSource(source, enable)
+                                        if (!enable || recentMediaService.hasAccess(source)) return@clickable
+                                        when (source) {
+                                            RecentMediaSource.WATCH_NEXT ->
+                                                watchNextPermissionLauncher.launch(
+                                                    Manifest.permission.READ_TV_LISTINGS
+                                                )
+                                            RecentMediaSource.LOCAL_MEDIA ->
+                                                localMediaPermissionLauncher.launch(
+                                                    localMediaPermissions()
+                                                )
+                                            RecentMediaSource.NOW_PLAYING,
+                                            RecentMediaSource.RECENT_APPS ->
+                                                recentMediaService.openAccessSettings(source)
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                                    .testTag("recent_source_${source.key}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = recentMediaSourceIcon(source),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = source.label,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (needsAccess) source.accessHint else source.description,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = enabled,
+                                    onCheckedChange = null,
+                                    modifier = Modifier.testTag("recent_source_${source.key}_switch")
+                                )
+                            }
                         }
                     }
                 }
@@ -1485,6 +1581,21 @@ private fun generateQrImageBitmap(content: String, sizePx: Int = 384): ImageBitm
 }.getOrNull()
 
 
+
+private fun localMediaPermissions(): Array<String> = if (
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+) {
+    arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+} else {
+    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun recentMediaSourceIcon(source: RecentMediaSource): ImageVector = when (source) {
+    RecentMediaSource.WATCH_NEXT -> Icons.Default.Movie
+    RecentMediaSource.NOW_PLAYING -> Icons.Default.PlayArrow
+    RecentMediaSource.RECENT_APPS -> Icons.Default.Apps
+    RecentMediaSource.LOCAL_MEDIA -> Icons.Default.Videocam
+}
 
 @Composable
 private fun SettingsSection(

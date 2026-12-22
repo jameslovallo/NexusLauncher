@@ -172,6 +172,7 @@ fun FavoritesHome(
     onOpenWeather: () -> Unit = {},
     onPullDown: () -> Unit,
     onNavigateDownToAppList: (() -> Unit)? = null,
+    onNavigateLeftOfFavorites: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onFocusFavorite: (GameItem) -> Unit = {},
     configuredColumns: Int = 0
@@ -265,13 +266,26 @@ fun FavoritesHome(
                     Modifier
                         .then(firstItemFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
                         .then(
-                            if (onNavigateDownToAppList != null) {
+                            if (onNavigateDownToAppList != null || onNavigateLeftOfFavorites != null) {
                                 Modifier.onPreviewKeyEvent { event ->
-                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                        onNavigateDownToAppList()
-                                        true
-                                    } else {
+                                    if (event.type != KeyEventType.KeyDown) {
                                         false
+                                    } else {
+                                        when (event.key) {
+                                            Key.DirectionDown -> if (onNavigateDownToAppList != null) {
+                                                onNavigateDownToAppList()
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                            Key.DirectionLeft -> if (onNavigateLeftOfFavorites != null) {
+                                                onNavigateLeftOfFavorites()
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                            else -> false
+                                        }
                                     }
                                 }
                             } else {
@@ -419,7 +433,9 @@ fun FavoritesHome(
                                             rowStarts = rowStarts,
                                             rowSizes = rowSizes,
                                             requesters = rowFocusRequesters,
-                                            onNavigateDownToAppList = onNavigateDownToAppList
+                                            isLeftmost = index == rowStarts[rowIndexByItem[index]],
+                                            onNavigateDownToAppList = onNavigateDownToAppList,
+                                            onNavigateLeft = onNavigateLeftOfFavorites
                                         )
                                 } else {
                                     Modifier
@@ -493,7 +509,8 @@ fun FavoritesHome(
                                             columns = columns,
                                             itemCount = favorites.size,
                                             requesters = rowFocusRequesters,
-                                            onNavigateDownToAppList = onNavigateDownToAppList
+                                            onNavigateDownToAppList = onNavigateDownToAppList,
+                                            onNavigateLeft = onNavigateLeftOfFavorites
                                         )
                                 } else {
                                     Modifier
@@ -600,7 +617,9 @@ fun FavoritesHome(
                                                     rowStarts = rowStarts,
                                                     rowSizes = rowSizes,
                                                     requesters = rowFocusRequesters,
-                                                    onNavigateDownToAppList = onNavigateDownToAppList
+                                                    isLeftmost = index == rowStarts[rowIndexByItem[index]],
+                                                    onNavigateDownToAppList = onNavigateDownToAppList,
+                                                    onNavigateLeft = onNavigateLeftOfFavorites
                                                 )
                                         } else {
                                             Modifier
@@ -654,12 +673,22 @@ private fun Modifier.favoriteRowDpadNavigation(
     rowStarts: List<Int>,
     rowSizes: List<Int>,
     requesters: List<FocusRequester>,
-    onNavigateDownToAppList: (() -> Unit)?
+    isLeftmost: Boolean,
+    onNavigateDownToAppList: (() -> Unit)?,
+    onNavigateLeft: (() -> Unit)?
 ): Modifier = onPreviewKeyEvent { event ->
     if (event.type != KeyEventType.KeyDown) {
         false
     } else {
         when (event.key) {
+            Key.DirectionLeft -> {
+                if (isLeftmost && onNavigateLeft != null) {
+                    onNavigateLeft()
+                    true
+                } else {
+                    false
+                }
+            }
             Key.DirectionDown -> {
                 if (rowIndex < lastVisibleRow) {
                     val targetRow = rowIndex + 1
@@ -707,12 +736,21 @@ private fun Modifier.favoriteDpadNavigation(
     columns: Int,
     itemCount: Int,
     requesters: List<FocusRequester>,
-    onNavigateDownToAppList: (() -> Unit)?
+    onNavigateDownToAppList: (() -> Unit)?,
+    onNavigateLeft: (() -> Unit)?
 ): Modifier = onPreviewKeyEvent { event ->
     if (event.type != KeyEventType.KeyDown) {
         false
     } else {
         when (event.key) {
+            Key.DirectionLeft -> {
+                if (index % columns == 0 && onNavigateLeft != null) {
+                    onNavigateLeft()
+                    true
+                } else {
+                    false
+                }
+            }
             Key.DirectionDown -> {
                 val currentRow = index / columns
                 val lastRow = (itemCount - 1) / columns

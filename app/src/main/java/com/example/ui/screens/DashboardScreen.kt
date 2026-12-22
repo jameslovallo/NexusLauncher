@@ -147,6 +147,7 @@ import androidx.compose.ui.layout.ContentScale
 import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import com.example.data.service.IconPackOverridesStore
+import com.example.data.service.RecentMediaSource
 import com.example.ui.components.AddContentModal
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.AppTextRow
@@ -167,8 +168,8 @@ import com.example.ui.components.SettingsModal
 import com.example.ui.components.SteamGamePosterCard
 import com.example.ui.components.TV_FAVORITES_MAX_COLUMNS
 import com.example.ui.components.TopNavBar
+import com.example.ui.components.TvRecentPage
 import com.example.ui.components.WidgetPickerModal
-import com.example.ui.components.WidgetsPage
 import com.example.ui.components.symmetricSafeDrawingCutoutPadding
 import com.example.ui.components.buildAppBannerImageRequest
 import com.example.ui.components.buildAppIconImageRequest
@@ -239,7 +240,7 @@ private class VisibleAwareBringIntoViewSpec(
 }
 
 /** The library views that can own D-pad focus. Exactly one is focusable at a time. */
-private enum class LibraryFocusTarget { WIDGETS, FAVORITES, APP_LIST, GAMES }
+private enum class LibraryFocusTarget { TV, FAVORITES, APP_LIST, GAMES }
 
 /** The library item an overlay was opened from, with its position when it opened. */
 private data class LibraryFocusReturn(val itemId: String, val index: Int)
@@ -283,12 +284,9 @@ fun DashboardScreen(
     val showSettingsModal by viewModel.showSettingsModal.collectAsStateWithLifecycle()
     val placedWidgets by viewModel.placedWidgets.collectAsStateWithLifecycle()
     val showWidgetPicker by viewModel.showWidgetPicker.collectAsStateWithLifecycle()
-    var isWidgetGestureActive by remember { mutableStateOf(false) }
-    LaunchedEffect(currentTab) {
-        if (currentTab != MainLibraryTab.WIDGETS) {
-            isWidgetGestureActive = false
-        }
-    }
+    val recentMediaItems by viewModel.recentMediaItems.collectAsStateWithLifecycle()
+    val recentMediaSources by viewModel.recentMediaSources.collectAsStateWithLifecycle()
+    val tabFocusReset by viewModel.tabFocusReset.collectAsStateWithLifecycle()
     val favoriteActionItem by viewModel.favoriteActionItem.collectAsStateWithLifecycle()
     val showFavoritesEditor by viewModel.showFavoritesEditor.collectAsStateWithLifecycle()
     val foldersList by viewModel.foldersList.collectAsStateWithLifecycle()
@@ -356,6 +354,7 @@ fun DashboardScreen(
             viewModel.refreshInstalledApps(LauncherViewModel.RESUME_FALLBACK_SCAN_INTERVAL_MS)
             viewModel.refreshWeather()
             viewModel.refreshWeatherAppsIfStale()
+            viewModel.refreshRecentMedia()
         } else {
             hasCompletedInitialResume = true
         }
@@ -378,8 +377,7 @@ fun DashboardScreen(
     val appsGridState = rememberLazyGridState()
     val gamesRowState = rememberLazyListState()
     val appsListState = rememberLazyListState()
-    val widgetsListState = rememberLazyListState()
-    val widgetsMasonryState = rememberLazyStaggeredGridState()
+    val tvGridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val letterRailBottomGapPx = with(LocalDensity.current) {
         LETTER_RAIL_BOTTOM_GAP_DP.dp.toPx().roundToInt()
@@ -387,7 +385,7 @@ fun DashboardScreen(
 
     // Requesters for the first item of each view. Focus is requested only after the pager
     // has settled so BringIntoView never fights an in-flight page transition.
-    val widgetsFirstFocusRequester = remember { FocusRequester() }
+    val tvFirstFocusRequester = remember { FocusRequester() }
     val favoritesFirstFocusRequester = remember { FocusRequester() }
     val appsListFirstFocusRequester = remember { FocusRequester() }
     val gamesFirstFocusRequester = remember { FocusRequester() }
@@ -420,7 +418,7 @@ fun DashboardScreen(
     // letter-rail jumps use the same list.
     val appListEntries = remember(libraryDisplay) { buildAppListEntries(libraryDisplay) }
 
-    // Horizontal pager: page 0 = Widgets, page 1 = Apps, page 2 = Games.
+    // Horizontal pager: page 0 = TV, page 1 = Apps, page 2 = Games.
     val pagerState = rememberPagerState(
         initialPage = if (gamesOnly) MainLibraryTab.GAMES.ordinal else currentTab.ordinal,
         pageCount = { MainLibraryTab.entries.size }
@@ -554,7 +552,7 @@ fun DashboardScreen(
             if (candidates.any { requesters.requestFocus(it) }) return true
         }
         val fallback = when {
-            pagerState.settledPage == 0 -> widgetsFirstFocusRequester
+            pagerState.settledPage == 0 -> tvFirstFocusRequester
             pagerState.settledPage == 2 -> gamesFirstFocusRequester
             appsPagerState.settledPage == 1 -> appsListFirstFocusRequester
             else -> favoritesFirstFocusRequester
@@ -620,7 +618,8 @@ fun DashboardScreen(
         appsPagerState.settledPage,
         appsPagerState.isScrollInProgress,
         effectiveFavoritesLayout,
-        placedWidgets.firstOrNull()?.appWidgetId,
+        tabFocusReset,
+        recentMediaItems.firstOrNull()?.id,
         favoriteApps.firstOrNull()?.id,
         gamesDisplay.firstOrNull()?.id,
         appListEntries.firstOrNull { it is AppListEntry.App },
@@ -634,17 +633,16 @@ fun DashboardScreen(
         }
 
         if (pagerState.settledPage == 0) {
-            val firstWidgetId = placedWidgets.firstOrNull()?.appWidgetId?.toString()
-            val key = Triple(0, 0, firstWidgetId)
+            val key = Triple(0, tabFocusReset, recentMediaItems.firstOrNull()?.id)
             if (key == focusedViewKey) return@LaunchedEffect
             focusedViewKey = key
-            handFocusTo(LibraryFocusTarget.WIDGETS)
+            handFocusTo(LibraryFocusTarget.TV)
             viewModel.clearFocus()
             withFrameNanos { }
             if (pagerState.isScrollInProgress || appsPagerState.isScrollInProgress) {
                 return@LaunchedEffect
             }
-            runCatching { widgetsFirstFocusRequester.requestFocus() }
+            runCatching { tvFirstFocusRequester.requestFocus() }
         } else if (pagerState.settledPage == 2) {
             val firstGame = gamesDisplay.firstOrNull() ?: return@LaunchedEffect
             val key = Triple(2, 0, firstGame.id)
@@ -693,8 +691,8 @@ fun DashboardScreen(
     // view focusable until the incoming view has taken focus, so the focus system always has
     // a valid target and never falls back to the top navigation bar.
     val pagerIdle = !pagerState.isScrollInProgress && !appsPagerState.isScrollInProgress
-    val widgetsCanFocus = focusedLibraryView == LibraryFocusTarget.WIDGETS ||
-        (pagerIdle && handingOffFrom == LibraryFocusTarget.WIDGETS)
+    val tvCanFocus = focusedLibraryView == LibraryFocusTarget.TV ||
+        (pagerIdle && handingOffFrom == LibraryFocusTarget.TV)
     val favoritesCanFocus = focusedLibraryView == LibraryFocusTarget.FAVORITES ||
         (pagerIdle && handingOffFrom == LibraryFocusTarget.FAVORITES)
     val appDrawerCanFocus = focusedLibraryView == LibraryFocusTarget.APP_LIST ||
@@ -901,7 +899,7 @@ fun DashboardScreen(
                             // Down from the bar returns to the first item of whichever library
                             // view is on screen, so the bar never traps focus on any tab.
                             val target = when {
-                                pagerState.settledPage == 0 -> widgetsFirstFocusRequester
+                                pagerState.settledPage == 0 -> tvFirstFocusRequester
                                 pagerState.settledPage == 2 -> gamesFirstFocusRequester
                                 appsPagerState.settledPage == 1 -> appsListFirstFocusRequester
                                 else -> favoritesFirstFocusRequester
@@ -969,7 +967,7 @@ fun DashboardScreen(
                         // On the compact landscape Games page the poster row owns horizontal
                         // drags. Disabling pager dragging here stops its overscroll from
                         // revealing the Apps page; a drag above/below the row still switches.
-                        userScrollEnabled = !gamesOnly && !disablePagerSwipeInCompactGames && !isWidgetGestureActive,
+                        userScrollEnabled = !gamesOnly && !disablePagerSwipeInCompactGames,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
@@ -983,10 +981,6 @@ fun DashboardScreen(
                     ) { page ->
                         CompositionLocalProvider(LocalBringIntoViewSpec provides ambientBringIntoViewSpec) {
                             if (page == 0) {
-                                val widgetContext = LocalContext.current
-                                val widgetHostController = remember(widgetContext) {
-                                    AppWidgetHostController.get(widgetContext)
-                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -997,33 +991,32 @@ fun DashboardScreen(
                                             }
                                         }
                                         .focusGroup()
+                                        .focusProperties {
+                                            exit = { direction ->
+                                                if (
+                                                    direction == FocusDirection.Left ||
+                                                    direction == FocusDirection.Previous
+                                                ) {
+                                                    FocusRequester.Cancel
+                                                } else {
+                                                    FocusRequester.Default
+                                                }
+                                            }
+                                        }
                                 ) {
-                                    WidgetsPage(
-                                        widgets = placedWidgets,
+                                    TvRecentPage(
+                                        items = recentMediaItems,
+                                        enabledSources = recentMediaSources,
                                         showFocusEffects = showFocusEffects && !navBarFocused,
-                                        focusEnabled = widgetsCanFocus,
-                                        firstItemFocusRequester = widgetsFirstFocusRequester,
-                                        onAddWidgetClick = { viewModel.openWidgetPicker() },
-                                        onResizeWidget = { appWidgetId, widthDp, heightDp ->
-                                            viewModel.updatePlacedWidgetSize(appWidgetId, widthDp, heightDp)
-                                        },
-                                        onUpdateWidgetStyle = { appWidgetId, scale, extendBackground ->
-                                            viewModel.updatePlacedWidgetStyle(appWidgetId, scale, extendBackground)
-                                        },
-                                        onReorderWidgets = { reordered ->
-                                            viewModel.reorderPlacedWidgets(reordered)
-                                        },
-                                        onRemoveWidget = { widget ->
-                                            widgetHostController.deleteAppWidgetIdSafe(widget.appWidgetId)
-                                            viewModel.removePlacedWidget(widget.appWidgetId)
-                                        },
-                                        onWidgetGestureActiveChange = { isWidgetGestureActive = it },
+                                        focusEnabled = tvCanFocus,
+                                        firstItemFocusRequester = tvFirstFocusRequester,
+                                        gridState = tvGridState,
+                                        topContentInset = contentTopInset,
+                                        onOpenItem = { item -> viewModel.openRecentMediaItem(item) },
+                                        onOpenSettings = { viewModel.openSettingsModal() },
                                         onNavigateUpToNav = {
                                             runCatching { navFirstFocusRequester.requestFocus() }
                                         },
-                                        listState = widgetsListState,
-                                        staggeredGridState = widgetsMasonryState,
-                                        topContentInset = contentTopInset,
                                         modifier = if (isCompactLandscape) {
                                             Modifier.symmetricSafeDrawingCutoutPadding(includeVerticalCutout = false)
                                         } else {
@@ -1260,6 +1253,9 @@ fun DashboardScreen(
                                                                         scope.launch { appsPagerState.animateScrollToPage(1) }
                                                                     }
                                                                 },
+                                                                onNavigateLeftOfFavorites = {
+                                                                    if (!gamesOnly) viewModel.setTab(MainLibraryTab.TV)
+                                                                },
                                                                 onFocusFavorite = { app -> viewModel.setFocusedItem(app.id) },
                                                                 configuredColumns = if (isTelevision) appGridColumns else 0,
                                                                 // Keep the centered home page where it was before the
@@ -1394,15 +1390,9 @@ fun DashboardScreen(
                                     ).coerceIn(0f, 1f)
                                 // Widgets and Games have no drawer page, so the backdrop fades in
                                 // as their own scroll position moves content beneath the bar.
-                                MainLibraryTab.WIDGETS -> maxOf(
-                                    scrollReveal(
-                                        widgetsListState.firstVisibleItemIndex,
-                                        widgetsListState.firstVisibleItemScrollOffset
-                                    ),
-                                    scrollReveal(
-                                        widgetsMasonryState.firstVisibleItemIndex,
-                                        widgetsMasonryState.firstVisibleItemScrollOffset
-                                    )
+                                MainLibraryTab.TV -> scrollReveal(
+                                    tvGridState.firstVisibleItemIndex,
+                                    tvGridState.firstVisibleItemScrollOffset
                                 )
                                 MainLibraryTab.GAMES -> scrollReveal(
                                     gridState.firstVisibleItemIndex,
@@ -1661,10 +1651,10 @@ internal fun BindLibraryPagerAndScrollEffects(
     onTabFromPager: (MainLibraryTab) -> Unit,
     lockToGames: Boolean = false
 ) {
-    val hasWidgetsPage = pagerState.pageCount >= 3
-    val widgetsPageIdx = if (hasWidgetsPage) 0 else -1
-    val appsPageIdx = if (hasWidgetsPage) 1 else 0
-    val gamesPageIdx = if (hasWidgetsPage) 2 else 1
+    val hasTvPage = pagerState.pageCount >= 3
+    val tvPageIdx = if (hasTvPage) 0 else -1
+    val appsPageIdx = if (hasTvPage) 1 else 0
+    val gamesPageIdx = if (hasTvPage) 2 else 1
 
     // Track whether the Games page or the Apps drawer is any part visible in its pager.
     val isGamesInView by remember(appsPageIdx, gamesPageIdx) {
@@ -1673,11 +1663,11 @@ internal fun BindLibraryPagerAndScrollEffects(
                 (pagerState.currentPage == appsPageIdx && pagerState.currentPageOffsetFraction > 0f)
         }
     }
-    val isAppsInView by remember(hasWidgetsPage, widgetsPageIdx, appsPageIdx, gamesPageIdx) {
+    val isAppsInView by remember(hasTvPage, tvPageIdx, appsPageIdx, gamesPageIdx) {
         derivedStateOf {
             pagerState.currentPage == appsPageIdx ||
                 (pagerState.currentPage == gamesPageIdx && pagerState.currentPageOffsetFraction < 0f) ||
-                (hasWidgetsPage && pagerState.currentPage == widgetsPageIdx && pagerState.currentPageOffsetFraction > 0f)
+                (hasTvPage && pagerState.currentPage == tvPageIdx && pagerState.currentPageOffsetFraction > 0f)
         }
     }
     val isAppDrawerInView by remember {
@@ -1713,10 +1703,10 @@ internal fun BindLibraryPagerAndScrollEffects(
 
     // Update the selected tab from horizontal swipes only once the pager settles so a
     // half-completed drag or bounce never triggers a competing animateScrollToPage.
-    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress, widgetsPageIdx, gamesPageIdx) {
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress, tvPageIdx, gamesPageIdx) {
         if (!pagerState.isScrollInProgress) {
             val settledTab = when (pagerState.settledPage) {
-                widgetsPageIdx -> MainLibraryTab.WIDGETS
+                tvPageIdx -> MainLibraryTab.TV
                 gamesPageIdx -> MainLibraryTab.GAMES
                 else -> MainLibraryTab.APPS
             }
@@ -1759,10 +1749,10 @@ internal fun BindLibraryPagerAndScrollEffects(
         }
     }
 
-    LaunchedEffect(currentTab, appsPageIdx, gamesPageIdx, widgetsPageIdx, lockToGames) {
+    LaunchedEffect(currentTab, appsPageIdx, gamesPageIdx, tvPageIdx, lockToGames) {
         val target = when {
             lockToGames -> gamesPageIdx
-            currentTab == MainLibraryTab.WIDGETS -> if (hasWidgetsPage) widgetsPageIdx else appsPageIdx
+            currentTab == MainLibraryTab.TV -> if (hasTvPage) tvPageIdx else appsPageIdx
             currentTab == MainLibraryTab.GAMES -> gamesPageIdx
             else -> appsPageIdx
         }
@@ -1954,6 +1944,8 @@ private fun DashboardSettingsOverlay(
     val pendingDriveFallbackIntent by viewModel.pendingDriveFallbackIntent.collectAsStateWithLifecycle()
     val pendingDriveDeviceSession by viewModel.pendingDriveDeviceSession.collectAsStateWithLifecycle()
 
+    val recentMediaSources by viewModel.recentMediaSources.collectAsStateWithLifecycle()
+
     SettingsModal(
         favoritesLayout = favoritesLayout,
         steamGridDbApiKey = steamGridDbApiKey,
@@ -2022,7 +2014,12 @@ private fun DashboardSettingsOverlay(
         onSetTvWallpaper = { viewModel.setTvWallpaper(it) },
         onClearTvWallpaper = { viewModel.clearTvWallpaper() },
         onSetAppGridColumns = { viewModel.setAppGridColumns(it) },
-        onResetAllPosters = { viewModel.resetAllPostersToDefaults() }
+        onResetAllPosters = { viewModel.resetAllPostersToDefaults() },
+        recentMediaSources = recentMediaSources,
+        onToggleRecentMediaSource = { source, enabled ->
+            viewModel.setRecentMediaSourceEnabled(source, enabled)
+        },
+        onRefreshRecentMedia = { viewModel.refreshRecentMedia() }
     )
 }
 

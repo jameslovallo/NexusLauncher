@@ -42,6 +42,9 @@ object SteamGridDbService {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+    private const val PUBLIC_PAGE_LIMIT = 60
+    private const val MAX_PUBLIC_PAGES = 20
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private val httpClient = HttpClients.shared.newBuilder()
@@ -170,20 +173,35 @@ object SteamGridDbService {
     ): List<ArtworkOption> {
         val match = findGameWithPublicApi(query, requireExact = false) ?: return emptyList()
         val results = if (includeNsfw) {
-            requestPublicAssets(match.id, limit = 60, includeRestricted = true)
+            requestPublicAssets(
+                gameId = match.id,
+                limit = PUBLIC_PAGE_LIMIT,
+                includeRestricted = true,
+                fetchAll = true
+            )
                 .filter(::isPortraitGrid)
                 .sortedBy { it.optBoolean("nsfw") }
         } else {
-            val safe = requestPublicAssets(match.id, limit = 40, includeRestricted = false)
+            val safe = requestPublicAssets(
+                gameId = match.id,
+                limit = PUBLIC_PAGE_LIMIT,
+                includeRestricted = false,
+                fetchAll = true
+            )
                 .filter(::isPortraitGrid)
                 .filterNot { it.optBoolean("nsfw") }
             safe.ifEmpty {
-                requestPublicAssets(match.id, limit = 40, includeRestricted = true)
+                requestPublicAssets(
+                    gameId = match.id,
+                    limit = PUBLIC_PAGE_LIMIT,
+                    includeRestricted = true,
+                    fetchAll = true
+                )
                     .filter(::isPortraitGrid)
                     .filterNot { it.optBoolean("nsfw") }
             }
         }
-        return results.portraitFirst().take(30).toArtworkOptions(match.name)
+        return results.portraitFirst().toArtworkOptions(match.name)
     }
 
     private fun searchArtworkWithApiKey(
@@ -207,7 +225,7 @@ object SteamGridDbService {
         } else {
             safe
         }
-        return results.portraitFirst().take(30).toArtworkOptions(match.name)
+        return results.portraitFirst().toArtworkOptions(match.name)
     }
 
     private fun fetchV2Grids(
@@ -287,7 +305,45 @@ object SteamGridDbService {
         limit: Int,
         includeRestricted: Boolean,
         assetType: String = "grid",
-        order: String = "age_desc"
+        order: String = "age_desc",
+        fetchAll: Boolean = false
+    ): List<JSONObject> {
+        if (!fetchAll) {
+            return requestPublicAssetsPage(
+                gameId = gameId,
+                limit = limit,
+                includeRestricted = includeRestricted,
+                assetType = assetType,
+                order = order,
+                page = 0
+            )
+        }
+        val results = mutableListOf<JSONObject>()
+        var page = 0
+        while (page < MAX_PUBLIC_PAGES) {
+            val batch = requestPublicAssetsPage(
+                gameId = gameId,
+                limit = limit,
+                includeRestricted = includeRestricted,
+                assetType = assetType,
+                order = order,
+                page = page
+            )
+            if (batch.isEmpty()) break
+            results += batch
+            if (batch.size < limit) break
+            page++
+        }
+        return results
+    }
+
+    private fun requestPublicAssetsPage(
+        gameId: Int,
+        limit: Int,
+        includeRestricted: Boolean,
+        assetType: String,
+        order: String,
+        page: Int
     ): List<JSONObject> {
         val payload = JSONObject().apply {
             put("styles", JSONArray().put("all"))
@@ -303,7 +359,7 @@ object SteamGridDbService {
             put("humor", includeRestricted)
             put("untagged", true)
             put("asset_type", assetType)
-            put("page", 0)
+            put("page", page)
             put("limit", limit)
             put("user_steam64", JSONObject.NULL)
             put("user_steam64_likes", JSONObject.NULL)

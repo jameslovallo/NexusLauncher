@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Controller buttons Nexus handles itself:
- * - The left and right bumpers switch between the Apps and Games screens.
+ * - The left and right bumpers switch between the TV, Apps, and Games screens.
  * - X opens the context menu for the focused app or game.
  * - Back (Select/View) opens the Add modal, Start (Menu) opens Settings.
  * Directional navigation and A (click) are left to Compose's focus system.

@@ -42,6 +42,9 @@ import com.example.data.service.LibrarySyncOutcome
 import com.example.data.service.LibrarySyncService
 import com.example.data.service.MOONLIGHT_PACKAGES
 import com.example.data.service.PlacedWidget
+import com.example.data.service.RecentMediaItem
+import com.example.data.service.RecentMediaService
+import com.example.data.service.RecentMediaSource
 import com.example.data.service.STREAMING_CLIENT_APP_PACKAGES
 import com.example.data.service.SteamGridDbService
 import com.example.data.service.SystemShortcutEntry
@@ -78,7 +81,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class MainLibraryTab {
-    WIDGETS,
+    TV,
     APPS,
     GAMES
 }
@@ -98,9 +101,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val prefs = application.getSharedPreferences("nexus_launcher_prefs", Context.MODE_PRIVATE)
 
-    // Main Library Tab: Games vs Apps
+    // Main Library Tab: TV, Apps, or Games
     private val _currentTab = MutableStateFlow(MainLibraryTab.APPS)
     val currentTab: StateFlow<MainLibraryTab> = _currentTab.asStateFlow()
+
+    // Incremented whenever a tab is selected, so the TV tab can refocus its first card even
+    // when the user selects the already-active TV tab again.
+    private val _tabFocusReset = MutableStateFlow(0)
+    val tabFocusReset: StateFlow<Int> = _tabFocusReset.asStateFlow()
+
+    // Recently viewed content shown on the TV tab. Each source can be enabled in Settings.
+    private val recentMediaService = RecentMediaService(application)
+    private val _recentMediaSources = MutableStateFlow(loadRecentMediaSources())
+    val recentMediaSources: StateFlow<Set<RecentMediaSource>> =
+        _recentMediaSources.asStateFlow()
+    private val _recentMediaItems = MutableStateFlow<List<RecentMediaItem>>(emptyList())
+    val recentMediaItems: StateFlow<List<RecentMediaItem>> = _recentMediaItems.asStateFlow()
+    private val _recentMediaRefreshing = MutableStateFlow(false)
+    val recentMediaRefreshing: StateFlow<Boolean> = _recentMediaRefreshing.asStateFlow()
+    private var recentMediaJob: Job? = null
 
     // Search query for filtering within the active tab
     private val _searchQuery = MutableStateFlow("")
@@ -476,6 +495,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (!homeReadyStarted.compareAndSet(false, true)) return
         if (_weatherEnabled.value) refreshWeather()
         refreshWeatherApps()
+        refreshRecentMedia()
     }
 
     fun setTab(tab: MainLibraryTab) {
@@ -483,11 +503,50 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _searchQuery.value = ""
         // Each tab starts with no focused row so the Apps tab always opens on favorites.
         _focusedItemId.value = null
+        _tabFocusReset.value += 1
         if (tab == MainLibraryTab.APPS) {
             _appsHomeReset.value += 1
         } else if (tab == MainLibraryTab.GAMES) {
             syncLibraryOnResume()
+        } else if (tab == MainLibraryTab.TV) {
+            refreshRecentMedia()
         }
+    }
+
+    fun setRecentMediaSourceEnabled(source: RecentMediaSource, enabled: Boolean) {
+        val current = _recentMediaSources.value
+        val updated = if (enabled) current + source else current - source
+        if (updated == current) return
+        _recentMediaSources.value = updated
+        prefs.edit()
+            .putStringSet(KEY_RECENT_MEDIA_SOURCES, updated.map { it.key }.toSet())
+            .apply()
+        refreshRecentMedia()
+    }
+
+    fun refreshRecentMedia() {
+        val sources = _recentMediaSources.value
+        recentMediaJob?.cancel()
+        recentMediaJob = viewModelScope.launch {
+            _recentMediaRefreshing.value = true
+            val items = withContext(Dispatchers.IO) {
+                runCatching { recentMediaService.fetch(sources) }.getOrDefault(emptyList())
+            }
+            _recentMediaItems.value = items
+            _recentMediaRefreshing.value = false
+        }
+    }
+
+    fun openRecentMediaItem(item: RecentMediaItem) {
+        recentMediaService.open(item)
+    }
+
+    private fun loadRecentMediaSources(): Set<RecentMediaSource> {
+        val stored = prefs.getStringSet(KEY_RECENT_MEDIA_SOURCES, null)
+            ?: return setOf(RecentMediaSource.WATCH_NEXT)
+        return stored.mapNotNull { key ->
+            RecentMediaSource.entries.firstOrNull { it.key == key }
+        }.toSet()
     }
 
     fun setSearchQuery(query: String) {
@@ -597,7 +656,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openContextMenuForFocusedItem(): Boolean {
-        if (_currentTab.value == MainLibraryTab.WIDGETS) return false
+        if (_currentTab.value == MainLibraryTab.TV) return false
         val focusedId = _focusedItemId.value
         val item = if (focusedId != null) {
             allItems.value.firstOrNull { it.id == focusedId }
@@ -2607,15 +2666,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ControllerAction.PREV_TAB_LB -> {
                 val prev = when (_currentTab.value) {
                     MainLibraryTab.GAMES -> MainLibraryTab.APPS
-                    MainLibraryTab.APPS -> MainLibraryTab.WIDGETS
-                    MainLibraryTab.WIDGETS -> MainLibraryTab.WIDGETS
+                    MainLibraryTab.APPS -> MainLibraryTab.TV
+                    MainLibraryTab.TV -> MainLibraryTab.TV
                 }
                 setTab(prev)
                 true
             }
             ControllerAction.NEXT_TAB_RB -> {
                 val next = when (_currentTab.value) {
-                    MainLibraryTab.WIDGETS -> MainLibraryTab.APPS
+                    MainLibraryTab.TV -> MainLibraryTab.APPS
                     MainLibraryTab.APPS -> MainLibraryTab.GAMES
                     MainLibraryTab.GAMES -> MainLibraryTab.GAMES
                 }
@@ -2708,6 +2767,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_STREAMING_CLIENTS_AS_APPS_DONE = "streaming_clients_as_apps_v1_done"
         private const val KEY_TV_WALLPAPER_URL = "tv_wallpaper_url"
         private const val KEY_APP_GRID_COLUMNS = "app_grid_columns"
+        private const val KEY_RECENT_MEDIA_SOURCES = "recent_media_sources"
         private const val KEY_CALENDAR_APP_PACKAGE = "calendar_app_package"
     }
 }

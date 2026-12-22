@@ -3,13 +3,13 @@ package com.example.ui.components
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,14 +26,11 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -62,10 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,7 +81,7 @@ private enum class IconCustomizerTab(val label: String) {
 
 /**
  * App/shortcut icon customizer. The user picks either an icon from the active theme pack
- * or a custom image (local file, gallery photo, or image URL). Name editing happens in
+ * or a custom image file. Name editing happens in
  * place in the context menu, so this sheet only handles the icon.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,14 +105,12 @@ fun IconCustomizerDialog(
         )
     }
     var iconQuery by remember(item.id) { mutableStateOf("") }
-    var customUrlInput by remember { mutableStateOf("") }
     val filteredIconPackIcons = remember(iconPackIcons, iconQuery) {
         filterIconPackIcons(iconPackIcons, iconQuery)
     }
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val keyboardController = LocalSoftwareKeyboardController.current
 
     BackHandler(onBack = onDismiss)
 
@@ -136,10 +129,6 @@ fun IconCustomizerDialog(
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
-        onResult = applyPickedUri
-    )
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
         onResult = applyPickedUri
     )
 
@@ -338,7 +327,6 @@ fun IconCustomizerDialog(
                                         .fillMaxWidth()
                                         .testTag("icon_customizer_search")
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
                                 if (filteredIconPackIcons.isEmpty()) {
                                     Column(
                                         modifier = Modifier
@@ -377,6 +365,7 @@ fun IconCustomizerDialog(
                                         LazyVerticalGrid(
                                             columns = GridCells.Fixed(columns),
                                             state = gridState,
+                                            contentPadding = PaddingValues(vertical = 8.dp),
                                             verticalArrangement = Arrangement.spacedBy(spacing),
                                             horizontalArrangement = Arrangement.spacedBy(spacing),
                                             modifier = Modifier
@@ -439,56 +428,6 @@ fun IconCustomizerDialog(
                                 Icon(Icons.Default.Folder, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Choose Image File")
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("icon_customizer_pick_gallery")
-                            ) {
-                                Icon(Icons.Default.Image, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Browse Photos")
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = customUrlInput,
-                                onValueChange = { customUrlInput = it },
-                                label = { Text("https://example.com/icon.png") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(
-                                    onDone = {
-                                        if (customUrlInput.isNotBlank()) {
-                                            onApplyIcon(item.id, customUrlInput.trim())
-                                            keyboardController?.hide()
-                                        }
-                                    }
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("icon_customizer_url_input")
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    if (customUrlInput.isNotBlank()) {
-                                        onApplyIcon(item.id, customUrlInput.trim())
-                                    }
-                                },
-                                enabled = customUrlInput.isNotBlank(),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("icon_customizer_apply_url")
-                            ) {
-                                Icon(Icons.Default.Link, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Apply Image URL")
                             }
                         }
                     }

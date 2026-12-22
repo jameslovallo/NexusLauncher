@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Theaters
+import androidx.compose.material.icons.outlined.Theaters
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -237,7 +239,7 @@ private fun AddButton(
 }
 
 /**
- * Icon-only Material 3 Expressive capsule switcher for Widgets (left), Apps (center),
+ * Icon-only Material 3 Expressive capsule switcher for TV (left), Apps (center),
  * and Games (right) whose active pill glides continuously with the HorizontalPager offset.
  */
 @Composable
@@ -335,16 +337,16 @@ private fun ExpressiveCapsuleTabs(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CapsuleTabButton(
-                index = MainLibraryTab.WIDGETS.ordinal,
+                index = MainLibraryTab.TV.ordinal,
                 resolvedProgress = resolvedProgress,
-                activeIcon = ViewGridPlusRoundedIcon,
-                inactiveIcon = ViewGridPlusOutlineRoundedIcon,
-                contentDescription = "Widgets",
-                isSelected = currentTab == MainLibraryTab.WIDGETS,
+                activeIcon = Icons.Filled.Theaters,
+                inactiveIcon = Icons.Outlined.Theaters,
+                contentDescription = "TV",
+                isSelected = currentTab == MainLibraryTab.TV,
                 showFocusEffects = showFocusEffects,
                 focusRingHeight = indicatorHeight,
-                onClick = { onTabSelected(MainLibraryTab.WIDGETS) },
-                testTag = "tab_widgets",
+                onClick = { onTabSelected(MainLibraryTab.TV) },
+                testTag = "tab_tv",
                 modifier = Modifier.width(slotWidth).fillMaxHeight()
             )
             CapsuleTabButton(
