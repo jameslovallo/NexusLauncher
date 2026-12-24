@@ -2264,8 +2264,8 @@ private fun GamesPosterGrid(
                         .firstOrNull { it.index == targetIndex }
                         ?.offset ?: 0
                     val canSnapToAnchor = when {
-                        targetOffset > 0 -> rowState.layoutInfo.canScrollForward
-                        targetOffset < 0 -> rowState.layoutInfo.canScrollBackward
+                        targetOffset > 0 -> rowState.canScrollForward
+                        targetOffset < 0 -> rowState.canScrollBackward
                         else -> false
                     }
                     if (canSnapToAnchor) {
