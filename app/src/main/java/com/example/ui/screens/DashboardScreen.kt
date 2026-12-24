@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
@@ -2196,13 +2197,14 @@ private fun GamesPosterGrid(
     }
 
     if (compactLandscape) {
-        // Small landscape screens: a single horizontal row that scrolls freely. The row is
-        // centered vertically and does not fill the screen height, so a horizontal drag
-        // above/below the posters can still switch between Apps/Games.
+        // Small landscape screens: a single horizontal row with strict snap scrolling. The
+        // row is centered vertically and does not fill the screen height, so a horizontal
+        // drag above/below the posters can still switch between Apps/Games.
         //
         // While the user scrolls, the poster closest to the left anchor becomes the active
-        // item (it resizes fast to the focus size). When the scroll ends, the active poster
-        // is snapped back so its leading edge sits on the anchor.
+        // item (it resizes fast to the focus size). The snap fling lands the scroll on a
+        // poster so its leading edge sits on the anchor.
+        val snapFling = rememberSnapFlingBehavior(lazyListState = rowState)
         val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
         val navigationPadding = WindowInsets.navigationBars.asPaddingValues()
         val startInset = cutoutPadding.calculateLeftPadding(layoutDirection) +
@@ -2346,6 +2348,7 @@ private fun GamesPosterGrid(
 
             LazyRow(
                 state = rowState,
+                flingBehavior = snapFling,
                 contentPadding = PaddingValues(
                     start = 20.dp + startInset,
                     top = 10.dp + topInset,
