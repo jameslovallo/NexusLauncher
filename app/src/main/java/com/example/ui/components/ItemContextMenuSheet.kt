@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -314,6 +316,12 @@ internal fun ContextMenuHeaderBar(
         }
     }
 
+    // Game headers draw a 2:3 poster at the full header height (72dp tall, 48dp wide) and
+    // line the text up with its bottom edge. App headers keep the 54dp icon row.
+    val headerHeight = if (item.isGame) 72.dp else 54.dp
+    val headerShape = if (item.isGame) NexusShape.card else CircleShape
+    val headerVerticalAlignment = if (item.isGame) Alignment.Bottom else Alignment.CenterVertically
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -322,12 +330,11 @@ internal fun ContextMenuHeaderBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-                .clip(CircleShape)
-                .background(headerBackground)
+                .heightIn(min = headerHeight)
+                .background(headerBackground, headerShape)
                 .then(
                     if (headerFocused) {
-                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, headerShape)
                     } else {
                         Modifier
                     }
@@ -345,7 +352,7 @@ internal fun ContextMenuHeaderBar(
                 )
                 .padding(end = 16.dp)
                 .testTag(headerTestTag),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = headerVerticalAlignment,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (!item.isGame) {
@@ -378,12 +385,13 @@ internal fun ContextMenuHeaderBar(
                 val posterFocused by posterInteraction.collectIsFocusedAsState()
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
+                        .height(headerHeight)
+                        .aspectRatio(2f / 3f)
+                        .clip(NexusShape.posterPreview)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .then(
                             if (posterFocused) {
-                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, NexusShape.posterPreview)
                             } else {
                                 Modifier
                             }
@@ -404,16 +412,14 @@ internal fun ContextMenuHeaderBar(
                                 .build(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
+                            modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Default.SportsEsports,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }

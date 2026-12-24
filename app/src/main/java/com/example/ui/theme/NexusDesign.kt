@@ -39,6 +39,9 @@ object NexusShape {
     /** Compact rows, icon badges, fields and tab segments. */
     val control = RoundedCornerShape(14.dp)
 
+    /** Small poster thumbnails in sheet headers, kept tight so the 2:3 art keeps straight edges. */
+    val posterPreview = RoundedCornerShape(8.dp)
+
     /** Material 3 Expressive pill: buttons, chips, segmented controls, badges. */
     val pill = RoundedCornerShape(percent = 50)
 

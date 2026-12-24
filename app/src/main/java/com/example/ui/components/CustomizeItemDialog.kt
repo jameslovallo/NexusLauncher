@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -268,15 +267,16 @@ fun CustomizeItemDialog(
                 .consumeOrphanedSelectKeyEvents()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            // Header
+            // Header. The poster fills the header height so the text sits on its bottom edge.
+            val headerAlignment = if (item.isGame) Alignment.Bottom else Alignment.CenterVertically
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = headerAlignment
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = headerAlignment,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (!item.isGame) {
@@ -290,40 +290,31 @@ fun CustomizeItemDialog(
                         }
                     } else {
                         val previewImage = item.posterUrl ?: item.heroBannerUrl ?: item.iconUrl
-                        // Keep the 44dp square footprint so the header height stays the same.
-                        // The poster keeps that width and grows to 2:3 (66dp) upward from the
-                        // same bottom edge, showing the full poster without cropping.
+                        // Draw the full 2:3 poster at the header height (72dp tall, 48dp wide)
+                        // so the title block lines up with its bottom edge.
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .height(72.dp)
+                                .aspectRatio(2f / 3f)
+                                .clip(NexusShape.posterPreview)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .testTag("customize_poster_preview"),
-                            contentAlignment = Alignment.BottomCenter
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(44.dp)
-                                    .requiredHeight(66.dp)
-                                    .clip(NexusShape.control)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!previewImage.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = previewImage,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(NexusShape.control)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.SportsEsports,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                            if (!previewImage.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = previewImage,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.SportsEsports,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
                         }
                     }
@@ -347,6 +338,7 @@ fun CustomizeItemDialog(
                     onClick = onDismiss,
                     interactionSource = closeInteraction,
                     modifier = Modifier
+                        .align(Alignment.CenterVertically)
                         .focusRequester(closeFocusRequester)
                         .tvFocusBorder(closeInteraction, shape = CircleShape)
                         .testTag("customize_close_button")
