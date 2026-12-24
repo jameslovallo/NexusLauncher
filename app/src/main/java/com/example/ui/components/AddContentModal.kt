@@ -425,7 +425,7 @@ private fun findInstalledPackageInfo(
     null
 }
 
-private fun resolveInstalledPackageIconUrl(
+private suspend fun resolveInstalledPackageIconUrl(
     context: Context,
     packageName: String,
     lastUpdateTime: Long,

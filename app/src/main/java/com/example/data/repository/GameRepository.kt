@@ -301,7 +301,7 @@ class GameRepository(
         type: GameType,
         genre: String = "Web Shortcut",
         isGame: Boolean = false
-    ) {
+    ): GameItem {
         val id = "custom_${System.currentTimeMillis()}"
         val item = GameItem(
             id = id,
@@ -313,9 +313,10 @@ class GameRepository(
             genre = genre,
             publisher = "Custom Link",
             description = "Custom game or shortcut ($url)",
-            tags = "Custom,Shortcut"
+            tags = if (isGame) "Custom,Shortcut,Game" else "Custom,Shortcut"
         )
         gameDao.insertGame(item)
+        return item
     }
 
     suspend fun updateArtwork(gameId: String, posterUrl: String, heroUrl: String?, source: String) {

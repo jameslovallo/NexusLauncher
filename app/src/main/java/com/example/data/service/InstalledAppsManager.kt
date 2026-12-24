@@ -747,6 +747,35 @@ internal fun hasUriScheme(value: String): Boolean {
     return scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }
 }
 
+/** URL schemes that Moonlight forks use for game deep links. */
+private val MOONLIGHT_FORK_LINK_SCHEMES = setOf(
+    "rubylight",
+    "nightjar",
+    "butterpollo",
+    "moonlight",
+    "artemis",
+    "limelight"
+)
+
+/**
+ * True when [url] is a deep link that opens a game on a Moonlight fork, such as
+ * `rubylight://play?v=1&pc=<id>&app=<id>&name=<name>`. Each link describes a single game,
+ * so the shortcut belongs in the Games tab instead of the Apps tab.
+ */
+internal fun isMoonlightForkGameLink(url: String): Boolean {
+    val trimmed = url.trim()
+    if (!hasUriScheme(trimmed)) return false
+    val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val isPlayEndpoint =
+        uri.host?.equals("play", ignoreCase = true) == true ||
+            uri.path?.trim('/')?.equals("play", ignoreCase = true) == true
+    if (!isPlayEndpoint) return false
+    val params = runCatching { uri.queryParameterNames }.getOrDefault(emptySet())
+    val hasGameIds = "pc" in params && "app" in params
+    return hasGameIds || scheme in MOONLIGHT_FORK_LINK_SCHEMES
+}
+
 /** Moonlight launches pinned games through this activity. */
 private const val MOONLIGHT_TRAMPOLINE = "com.limelight.ShortcutTrampoline"
 

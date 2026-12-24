@@ -53,6 +53,7 @@ import com.example.data.service.TemperatureUnit
 import com.example.data.service.WeatherApp
 import com.example.data.service.WeatherInfo
 import com.example.data.service.hasUriScheme
+import com.example.data.service.isMoonlightForkGameLink
 import com.example.data.service.WeatherLocationMode
 import com.example.data.service.WeatherService
 import com.example.data.service.WidgetStore
@@ -1556,19 +1557,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Custom web/cloud shortcuts are library entries like any other app. Only Moonlight
-     * creates game tiles, so new shortcuts are added to the app list.
+     * Custom web/cloud shortcuts are library entries like any other app. Moonlight fork
+     * game links (for example rubylight://play?...) describe one game, so they are added
+     * to the Games tab as game tiles instead.
      */
     fun addCustomShortcutToApps(title: String, url: String, posterUrl: String?) {
         viewModelScope.launch {
-            val type = if (url.contains("geforcenow.com") || url.contains("xbox.com/play")) {
-                GameType.CUSTOM_CLOUD
-            } else {
-                GameType.SHORTCUT
+            val isMoonlightForkGame = isMoonlightForkGameLink(url)
+            val type = when {
+                isMoonlightForkGame -> GameType.SHORTCUT
+                url.contains("geforcenow.com") || url.contains("xbox.com/play") ->
+                    GameType.CUSTOM_CLOUD
+                else -> GameType.SHORTCUT
             }
-            repository.addCustomShortcut(title, url, posterUrl, type, isGame = false)
+            val item = repository.addCustomShortcut(
+                title = title,
+                url = url,
+                posterUrl = posterUrl,
+                type = type,
+                genre = if (isMoonlightForkGame) "Game Shortcut" else "Web Shortcut",
+                isGame = isMoonlightForkGame
+            )
+            if (item.isGame) {
+                repository.ensureAutoPoster(item)
+            }
             closeAddModal()
-            _currentTab.value = MainLibraryTab.APPS
+            _currentTab.value = if (item.isGame) MainLibraryTab.GAMES else MainLibraryTab.APPS
         }
     }
 
