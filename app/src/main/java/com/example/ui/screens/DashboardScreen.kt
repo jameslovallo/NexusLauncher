@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -11,9 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -2092,6 +2094,27 @@ private fun DashboardSettingsOverlay(
     )
 }
 
+private val CompactPosterActiveWidth = 168.dp
+private val CompactPosterIdleWidth = 112.dp
+private const val CompactPosterResizeMillis = 150
+
+/**
+ * Returns the item index whose leading edge sits closest to [anchorOffset], where 0 is the
+ * content start (the position of an item rested against the row's content padding). Ties
+ * keep the item that has reached or passed the anchor so the active item does not flicker
+ * between two posters at the same distance.
+ */
+internal fun anchoredItemIndex(
+    visibleItems: List<Pair<Int, Int>>,
+    anchorOffset: Int = 0
+): Int {
+    if (visibleItems.isEmpty()) return 0
+    return visibleItems.minWithOrNull(
+        compareBy<Pair<Int, Int>> { abs(it.second - anchorOffset) }
+            .thenBy { if (it.second <= anchorOffset) 0 else 1 }
+    )?.first ?: 0
+}
+
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GamesPosterGrid(
@@ -2161,6 +2184,9 @@ private fun GamesPosterGrid(
         if (idx < 0) return@LaunchedEffect
 
         if (compactLandscape) {
+            // Scrolling picks the active item itself, so only a focus change made while
+            // the row is still (D-pad or click) may scroll it here.
+            if (rowState.isScrollInProgress) return@LaunchedEffect
             // The content padding keeps the focused poster just to the right of the
             // camera cutout while earlier posters can scroll underneath it.
             runCatching { rowState.animateScrollToItem(idx) }
@@ -2170,10 +2196,13 @@ private fun GamesPosterGrid(
     }
 
     if (compactLandscape) {
-        // Small landscape screens: a single horizontal row that steps one poster at a
-        // time. The row is centered vertically and does not fill the screen height, so a
-        // horizontal drag above/below the posters can still switch between Apps/Games.
-        val snapFling = rememberSnapFlingBehavior(lazyListState = rowState)
+        // Small landscape screens: a single horizontal row that scrolls freely. The row is
+        // centered vertically and does not fill the screen height, so a horizontal drag
+        // above/below the posters can still switch between Apps/Games.
+        //
+        // While the user scrolls, the poster closest to the left anchor becomes the active
+        // item (it resizes fast to the focus size). When the scroll ends, the active poster
+        // is snapped back so its leading edge sits on the anchor.
         val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
         val navigationPadding = WindowInsets.navigationBars.asPaddingValues()
         val startInset = cutoutPadding.calculateLeftPadding(layoutDirection) +
@@ -2187,6 +2216,72 @@ private fun GamesPosterGrid(
         // Bounds of the poster row relative to this Box. Drags that start on the row
         // belong to the row's own scrolling, even when it cannot scroll further.
         var rowBounds by remember { mutableStateOf(Rect.Zero) }
+
+        // Index of the poster whose leading edge is closest to the left anchor. Item offsets
+        // are relative to the content start, so a poster at rest on the anchor has offset 0.
+        val anchoredIndex by remember(rowState) {
+            derivedStateOf {
+                anchoredItemIndex(rowState.layoutInfo.visibleItemsInfo.map { it.index to it.offset })
+            }
+        }
+        val focusedGameIndex = games.indexOfFirst { it.id == focusedItemId }
+        // True from the start of a user drag until the settle snap finishes, so scroll-driven
+        // active updates never fight a D-pad focus scroll or the reverse.
+        var scrollSelectsActive by remember(rowState) { mutableStateOf(false) }
+        val activeIndex = if (scrollSelectsActive) {
+            anchoredIndex
+        } else {
+            focusedGameIndex.takeIf { it >= 0 } ?: anchoredIndex
+        }
+        val latestGames by rememberUpdatedState(games)
+        val latestOnGameFocus by rememberUpdatedState(onGameFocus)
+        val latestItemFocusRequester by rememberUpdatedState(itemFocusRequester)
+        val latestShowFocusEffects by rememberUpdatedState(showFocusEffects)
+        val latestFocusEnabled by rememberUpdatedState(focusEnabled)
+
+        LaunchedEffect(rowState) {
+            rowState.interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start) {
+                    scrollSelectsActive = true
+                }
+            }
+        }
+
+        LaunchedEffect(activeIndex, scrollSelectsActive) {
+            if (!scrollSelectsActive) return@LaunchedEffect
+            latestGames.getOrNull(activeIndex)?.let { latestOnGameFocus(it) }
+        }
+
+        // Snapping the active poster to the anchor once the user scroll has settled.
+        LaunchedEffect(rowState) {
+            snapshotFlow { rowState.isScrollInProgress }
+                .distinctUntilChanged()
+                .collect { scrolling ->
+                    if (scrolling || !scrollSelectsActive) return@collect
+                    val targetIndex = anchoredIndex
+                    val targetGame = latestGames.getOrNull(targetIndex)
+                    val targetOffset = rowState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == targetIndex }
+                        ?.offset ?: 0
+                    val canSnapToAnchor = when {
+                        targetOffset > 0 -> rowState.layoutInfo.canScrollForward
+                        targetOffset < 0 -> rowState.layoutInfo.canScrollBackward
+                        else -> false
+                    }
+                    if (canSnapToAnchor) {
+                        runCatching { rowState.animateScrollToItem(targetIndex) }
+                    }
+                    targetGame?.let { latestOnGameFocus(it) }
+                    // Give the active poster real focus so D-pad navigation continues from
+                    // it instead of from the poster that had focus before the scroll.
+                    if (latestShowFocusEffects && latestFocusEnabled && targetGame != null) {
+                        latestItemFocusRequester?.invoke(targetGame.id)?.let { requester ->
+                            runCatching { requester.requestFocus() }
+                        }
+                    }
+                    scrollSelectsActive = false
+                }
+        }
 
         Box(
             modifier = Modifier
@@ -2251,7 +2346,6 @@ private fun GamesPosterGrid(
 
             LazyRow(
                 state = rowState,
-                flingBehavior = snapFling,
                 contentPadding = PaddingValues(
                     start = 20.dp + startInset,
                     top = 10.dp + topInset,
@@ -2270,7 +2364,13 @@ private fun GamesPosterGrid(
                     key = { _, game -> game.id },
                     contentType = { _, _ -> "game_poster" }
                 ) { index, game ->
-                    val isFocused = game.id == focusedItemId && showFocusEffects
+                    val isActive = index == activeIndex
+                    val showActive = isActive && showFocusEffects
+                    val posterWidth by animateDpAsState(
+                        targetValue = if (showActive) CompactPosterActiveWidth else CompactPosterIdleWidth,
+                        animationSpec = tween(durationMillis = CompactPosterResizeMillis),
+                        label = "compact_poster_width"
+                    )
                     val firstItemModifier = if (index == 0 && firstItemFocusRequester != null) {
                         Modifier.focusRequester(firstItemFocusRequester)
                     } else {
@@ -2282,7 +2382,7 @@ private fun GamesPosterGrid(
 
                     SteamGamePosterCard(
                         game = game,
-                        isFocused = isFocused,
+                        isFocused = showActive,
                         showFocusEffects = showFocusEffects,
                         showFocusOutline = false,
                         posterWidthPx = compactPosterWidthPx,
@@ -2296,7 +2396,7 @@ private fun GamesPosterGrid(
                             .then(itemRequesterModifier(game.id))
                             .then(if (index == 0) Modifier.focusProperties { left = FocusRequester.Cancel } else Modifier)
                             .navigateUpToNavFromTopRow(true, onNavigateUpToNav)
-                            .width(if (isFocused) 168.dp else 112.dp)
+                            .width(posterWidth)
                     )
                 }
             }

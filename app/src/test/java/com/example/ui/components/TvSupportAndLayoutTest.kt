@@ -60,6 +60,7 @@ import com.example.data.service.WeatherInfo
 import com.example.ui.screens.AppListEntry
 import com.example.ui.screens.AppsAlphabeticalList
 import com.example.ui.screens.SectionDownTarget
+import com.example.ui.screens.anchoredItemIndex
 import com.example.ui.screens.buildAppListEntries
 import com.example.ui.screens.computeSectionedDownTargets
 import com.example.ui.theme.FavoritesLayout
@@ -1533,5 +1534,17 @@ class TvSupportAndLayoutTest {
         }
         composeRule.waitForIdle()
         assertTrue(selected.isNotEmpty())
+    }
+
+    @Test
+    fun `anchoredItemIndex picks the poster closest to the left anchor`() {
+        // Poster 2 rests on the anchor (offset 0).
+        assertEquals(2, anchoredItemIndex(listOf(0 to -180, 1 to -56, 2 to 0, 3 to 180)))
+        // While scrolling forward, the next poster becomes active once it is closer to the anchor.
+        assertEquals(3, anchoredItemIndex(listOf(2 to -91, 3 to 89)))
+        // An exact tie keeps the poster that has reached the anchor.
+        assertEquals(2, anchoredItemIndex(listOf(2 to -90, 3 to 90)))
+        // An unmeasured row falls back to the first item.
+        assertEquals(0, anchoredItemIndex(emptyList()))
     }
 }
