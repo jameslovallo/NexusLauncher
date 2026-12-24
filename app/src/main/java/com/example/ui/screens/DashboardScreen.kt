@@ -1621,7 +1621,7 @@ fun DashboardScreen(
                     subView = addModalSubView,
                     onNavigateSubView = { viewModel.setAddModalSubView(it) },
                     onOpenPlayStore = { viewModel.openPlayStore() },
-                    onOpenMoonlight = { viewModel.openMoonlight() },
+                    onOpenMoonlight = { packageName -> viewModel.openMoonlight(packageName) },
                     onAddShortcut = { title, url, poster -> viewModel.addCustomShortcutToApps(title, url, poster) },
                     onAddGfnGame = { viewModel.addGfnGameToGames(it) },
                     onAddLunaGame = { viewModel.addLunaGameToGames(it) },

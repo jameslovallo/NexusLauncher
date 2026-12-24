@@ -125,7 +125,7 @@ fun AddContentModal(
     subView: AddModalSubView,
     onNavigateSubView: (AddModalSubView) -> Unit,
     onOpenPlayStore: () -> Unit,
-    onOpenMoonlight: () -> Unit,
+    onOpenMoonlight: (String) -> Unit,
     onAddShortcut: (title: String, url: String, posterUrl: String?) -> Unit,
     onAddGfnGame: (GameItem) -> Unit,
     onAddLunaGame: (GameItem) -> Unit = {},
@@ -318,8 +318,71 @@ private data class DiscoverOption(
     val icon: ImageVector,
     val title: String,
     val testTag: String,
-    val onClick: () -> Unit
+    val onClick: () -> Unit,
+    val appIconUrl: String? = null
 )
+
+/** One installed Moonlight fork shown as its own Discover option. */
+data class DiscoverMoonlightFork(
+    val packageName: String,
+    val label: String,
+    val iconUrl: String?
+)
+
+private val MOONLIGHT_FORK_FALLBACK_LABELS = mapOf(
+    "com.butterpollo.client" to "Nightjar",
+    "com.butterpollo.client.root" to "Nightjar (root)",
+    "com.butterpollo.client.debug" to "Nightjar (debug)",
+    "com.limelight" to "Moonlight",
+    "com.limelight.noir" to "Artemis",
+    "com.limelight.noirdebug" to "Artemis (debug)",
+    "com.mohitarora.superartemis" to "Super Artemis",
+    "com.leonidas10009.artemis2026" to "Artemis 2026",
+    "com.leonidas10009.artemis2026.debug" to "Artemis 2026 (debug)",
+    "com.limelight.handheld" to "Artemis Handheld",
+    "com.limelight.tcl" to "Moonlight TCL",
+    "com.limelight.unofficial" to "Moonlight (unofficial)",
+    "com.limelight.root" to "Moonlight (root)"
+)
+
+internal const val STOCK_MOONLIGHT_PACKAGE = "com.limelight"
+
+internal fun moonlightForkTestTag(packageName: String): String =
+    if (packageName == STOCK_MOONLIGHT_PACKAGE) {
+        "option_add_moonlight"
+    } else {
+        "option_add_${packageName.replace('.', '_')}"
+    }
+
+/** Lists the Moonlight forks that are installed on this device, in display order. */
+internal suspend fun resolveInstalledMoonlightForks(
+    context: Context,
+    themedIcons: Map<String, String>
+): List<DiscoverMoonlightFork> = withContext(Dispatchers.IO) {
+    val pm = context.packageManager
+    MOONLIGHT_PACKAGES.mapNotNull { pkg ->
+        val packageInfo = findInstalledPackageInfo(pm, pkg) ?: return@mapNotNull null
+        val applicationInfo = packageInfo.applicationInfo
+        val installedLabel = if (applicationInfo != null) {
+            runCatching { pm.getApplicationLabel(applicationInfo).toString() }.getOrNull()
+        } else {
+            null
+        }
+        val label = installedLabel?.takeIf { it.isNotBlank() && it != pkg }
+            ?: MOONLIGHT_FORK_FALLBACK_LABELS[pkg]
+            ?: pkg
+        DiscoverMoonlightFork(
+            packageName = pkg,
+            label = label,
+            iconUrl = resolveInstalledPackageIconUrl(
+                context,
+                pkg,
+                packageInfo.lastUpdateTime,
+                themedIcons
+            )
+        )
+    }
+}
 
 internal suspend fun resolveDiscoverOptionIcons(
     context: Context,
@@ -346,6 +409,35 @@ internal suspend fun resolveDiscoverOptionIcons(
     }
 }
 
+private fun findInstalledPackageInfo(
+    pm: PackageManager,
+    packageName: String
+): android.content.pm.PackageInfo? = try {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(packageName, 0)
+    }
+} catch (_: PackageManager.NameNotFoundException) {
+    null
+} catch (_: Exception) {
+    null
+}
+
+private fun resolveInstalledPackageIconUrl(
+    context: Context,
+    packageName: String,
+    lastUpdateTime: Long,
+    themedIcons: Map<String, String>
+): String? {
+    val themedUrl = themedIcons["app_$packageName"] ?: themedIcons[packageName]
+    if (!themedUrl.isNullOrBlank()) return themedUrl
+
+    val iconUrl = AppIconStore.iconUrl(context, packageName, lastUpdateTime)
+    return iconUrl?.takeIf { it.isNotBlank() }
+}
+
 private suspend fun resolveFirstInstalledPackageIconUrl(
     context: Context,
     packages: List<String>,
@@ -353,23 +445,13 @@ private suspend fun resolveFirstInstalledPackageIconUrl(
 ): String? {
     val pm = context.packageManager
     for (pkg in packages) {
-        val packageInfo = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0L))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(pkg, 0)
-            }
-        } catch (_: PackageManager.NameNotFoundException) {
-            null
-        } catch (_: Exception) {
-            null
-        } ?: continue
-
-        val themedUrl = themedIcons["app_$pkg"] ?: themedIcons[pkg]
-        if (!themedUrl.isNullOrBlank()) return themedUrl
-
-        val iconUrl = AppIconStore.iconUrl(context, pkg, packageInfo.lastUpdateTime)
+        val packageInfo = findInstalledPackageInfo(pm, pkg) ?: continue
+        val iconUrl = resolveInstalledPackageIconUrl(
+            context,
+            pkg,
+            packageInfo.lastUpdateTime,
+            themedIcons
+        )
         if (!iconUrl.isNullOrBlank()) return iconUrl
     }
     return null
@@ -380,7 +462,7 @@ internal fun OptionsSelectView(
     onSelectPlayStore: () -> Unit,
     onSelectGfn: () -> Unit,
     onSelectLuna: () -> Unit,
-    onSelectMoonlight: () -> Unit,
+    onSelectMoonlight: (String) -> Unit,
     onSelectWebUrl: () -> Unit,
     onSelectSystemShortcut: () -> Unit = {},
     onSelectWidget: () -> Unit = {},
@@ -388,61 +470,83 @@ internal fun OptionsSelectView(
     firstOptionFocusRequester: FocusRequester = remember { FocusRequester() },
     iconResolver: suspend (Context, Map<String, String>) -> Map<String, String> = { ctx, themed ->
         resolveDiscoverOptionIcons(ctx, themed)
-    }
+    },
+    moonlightForkResolver: suspend (Context, Map<String, String>) -> List<DiscoverMoonlightFork> =
+        { ctx, themed -> resolveInstalledMoonlightForks(ctx, themed) }
 ) {
     val context = LocalContext.current
     val themedIcons = LocalThemedAppIcons.current
     var resolvedIcons by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var installedForks by remember { mutableStateOf<List<DiscoverMoonlightFork>>(emptyList()) }
 
     LaunchedEffect(context, themedIcons) {
         resolvedIcons = runCatching { iconResolver(context, themedIcons) }
             .getOrDefault(emptyMap())
+        installedForks = runCatching { moonlightForkResolver(context, themedIcons) }
+            .getOrDefault(emptyList())
     }
 
-    val options = listOf(
-        DiscoverOption(
-            icon = Icons.Default.VideogameAsset,
-            title = "Amazon Luna",
-            testTag = "option_add_luna",
-            onClick = onSelectLuna
-        ),
-        DiscoverOption(
-            icon = Icons.Default.Cloud,
-            title = "GeForce Now",
-            testTag = "option_add_gfn",
-            onClick = onSelectGfn
-        ),
-        DiscoverOption(
-            icon = Icons.Default.Nightlight,
-            title = "Moonlight",
-            testTag = "option_add_moonlight",
-            onClick = onSelectMoonlight
-        ),
-        DiscoverOption(
-            icon = Icons.Default.Storefront,
-            title = "Play Store",
-            testTag = "option_play_store",
-            onClick = onSelectPlayStore
-        ),
-        DiscoverOption(
-            icon = Icons.Default.Link,
-            title = "Web URL",
-            testTag = "option_add_web_url",
-            onClick = onSelectWebUrl
-        ),
-        DiscoverOption(
-            icon = Icons.Default.Android,
-            title = "System Shortcut",
-            testTag = "option_add_system_shortcut",
-            onClick = onSelectSystemShortcut
-        ),
-        DiscoverOption(
-            icon = WidgetsTabIcon,
-            title = "Widget",
-            testTag = "option_add_widget",
-            onClick = onSelectWidget
+    val options = buildList {
+        add(
+            DiscoverOption(
+                icon = Icons.Default.VideogameAsset,
+                title = "Amazon Luna",
+                testTag = "option_add_luna",
+                onClick = onSelectLuna
+            )
         )
-    )
+        add(
+            DiscoverOption(
+                icon = Icons.Default.Cloud,
+                title = "GeForce Now",
+                testTag = "option_add_gfn",
+                onClick = onSelectGfn
+            )
+        )
+        installedForks.forEach { fork ->
+            add(
+                DiscoverOption(
+                    icon = Icons.Default.Nightlight,
+                    title = fork.label,
+                    testTag = moonlightForkTestTag(fork.packageName),
+                    appIconUrl = fork.iconUrl,
+                    onClick = { onSelectMoonlight(fork.packageName) }
+                )
+            )
+        }
+        add(
+            DiscoverOption(
+                icon = Icons.Default.Storefront,
+                title = "Play Store",
+                testTag = "option_play_store",
+                onClick = onSelectPlayStore
+            )
+        )
+        add(
+            DiscoverOption(
+                icon = Icons.Default.Link,
+                title = "Web URL",
+                testTag = "option_add_web_url",
+                onClick = onSelectWebUrl
+            )
+        )
+        add(
+            DiscoverOption(
+                icon = Icons.Default.Android,
+                title = "System Shortcut",
+                testTag = "option_add_system_shortcut",
+                onClick = onSelectSystemShortcut
+            )
+        )
+        add(
+            DiscoverOption(
+                icon = WidgetsTabIcon,
+                title = "Widget",
+                testTag = "option_add_widget",
+                onClick = onSelectWidget
+            )
+        )
+    }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -475,7 +579,7 @@ internal fun OptionsSelectView(
                             rowItems.forEachIndexed { colIndex, option ->
                                 OptionCard(
                                     icon = option.icon,
-                                    appIconUrl = resolvedIcons[option.testTag],
+                                    appIconUrl = option.appIconUrl ?: resolvedIcons[option.testTag],
                                     title = option.title,
                                     onClick = option.onClick,
                                     testTag = option.testTag,
@@ -499,7 +603,7 @@ internal fun OptionsSelectView(
                     options.forEachIndexed { index, option ->
                         OptionCard(
                             icon = option.icon,
-                            appIconUrl = resolvedIcons[option.testTag],
+                            appIconUrl = option.appIconUrl ?: resolvedIcons[option.testTag],
                             title = option.title,
                             onClick = option.onClick,
                             testTag = option.testTag,
@@ -540,7 +644,7 @@ private fun AddShortcutFormView(
     titleFocusRequester: FocusRequester = remember { FocusRequester() }
 ) {
     var title by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("https://") }
+    var url by remember { mutableStateOf("") }
     var posterUrl by remember { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -604,6 +708,7 @@ private fun AddShortcutFormView(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text("Web URL or Deep Link") },
+                    placeholder = { Text("https://... or rubylight://...") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),

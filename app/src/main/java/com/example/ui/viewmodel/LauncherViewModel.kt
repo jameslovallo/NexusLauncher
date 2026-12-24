@@ -52,6 +52,7 @@ import com.example.data.service.SystemShortcutService
 import com.example.data.service.TemperatureUnit
 import com.example.data.service.WeatherApp
 import com.example.data.service.WeatherInfo
+import com.example.data.service.hasUriScheme
 import com.example.data.service.WeatherLocationMode
 import com.example.data.service.WeatherService
 import com.example.data.service.WidgetStore
@@ -621,8 +622,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     url != null && url.startsWith("intent:") &&
                         installedAppsManager.launchIntentUri(url) -> Unit
 
-                    // Custom web shortcuts store a plain URL.
-                    url != null && (url.startsWith("http://") || url.startsWith("https://")) ->
+                    // Custom shortcuts store a URL or a deep link (for example
+                    // rubylight://play?...); hand both to the system.
+                    url != null && hasUriScheme(url) ->
                         installedAppsManager.openExternally(url)
 
                     // Legacy rows did not carry the pinned flag yet.
@@ -1541,10 +1543,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         closeAddModal()
     }
 
-    /** Open Moonlight if installed, otherwise its Play Store listing. */
-    fun openMoonlight() {
-        val packageName = MOONLIGHT_PACKAGES.firstOrNull { installedAppsManager.isPackageInstalled(it) }
-        if (packageName != null) {
+    /** Open an installed Moonlight fork from Discover, otherwise its Play Store listing. */
+    fun openMoonlight(packageName: String) {
+        if (installedAppsManager.isPackageInstalled(packageName)) {
             installedAppsManager.launchApp(packageName)
         } else {
             installedAppsManager.openExternally(

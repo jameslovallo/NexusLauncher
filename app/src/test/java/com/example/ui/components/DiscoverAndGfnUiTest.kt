@@ -30,6 +30,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -401,5 +402,53 @@ class DiscoverAndGfnUiTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("add_luna_search").assertIsFocused()
+    }
+
+    @Test
+    fun `discover shows only installed moonlight forks and launches the picked one`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shadowPm = shadowOf(app.packageManager)
+        val installed = listOf("com.butterpollo.client", "com.limelight.noir")
+        for (pkg in installed) {
+            shadowPm.installPackage(
+                PackageInfo().apply {
+                    packageName = pkg
+                    lastUpdateTime = 12345L
+                    applicationInfo = ApplicationInfo().apply {
+                        packageName = pkg
+                    }
+                }
+            )
+            shadowPm.setApplicationIcon(pkg, ColorDrawable(Color.BLUE))
+        }
+
+        val forks = kotlinx.coroutines.runBlocking {
+            resolveInstalledMoonlightForks(app, emptyMap())
+        }
+        assertEquals(listOf("com.butterpollo.client", "com.limelight.noir"), forks.map { it.packageName })
+        assertEquals(listOf("Nightjar", "Artemis"), forks.map { it.label })
+        assertTrue(forks.all { it.iconUrl?.startsWith("file:") == true })
+
+        var launched: String? = null
+        composeRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
+                    OptionsSelectView(
+                        onSelectPlayStore = {},
+                        onSelectGfn = {},
+                        onSelectLuna = {},
+                        onSelectMoonlight = { launched = it },
+                        onSelectWebUrl = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Nightjar and Artemis are installed, stock Moonlight is not.
+        composeRule.onNodeWithTag("option_add_com_butterpollo_client").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("option_add_com_limelight_noir").assertIsDisplayed()
+        composeRule.onNodeWithTag("option_add_moonlight").assertDoesNotExist()
+        assertEquals("com.butterpollo.client", launched)
     }
 }

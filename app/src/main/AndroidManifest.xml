@@ -104,12 +104,20 @@
         <intent>
             <action android:name="app.lawnchair.ICONPACK" />
         </intent>
-        <!-- Moonlight and its forks (Artemis / Moonlight Noir, unofficial and rooted builds). -->
+        <!-- Moonlight and its forks (Nightjar, Artemis / Moonlight Noir, unofficial and rooted builds). -->
         <package android:name="com.limelight" />
         <package android:name="com.limelight.noir" />
         <package android:name="com.limelight.unofficial" />
         <package android:name="com.limelight.noirdebug" />
         <package android:name="com.limelight.root" />
+        <package android:name="com.limelight.handheld" />
+        <package android:name="com.limelight.tcl" />
+        <package android:name="com.butterpollo.client" />
+        <package android:name="com.butterpollo.client.root" />
+        <package android:name="com.butterpollo.client.debug" />
+        <package android:name="com.mohitarora.superartemis" />
+        <package android:name="com.leonidas10009.artemis2026" />
+        <package android:name="com.leonidas10009.artemis2026.debug" />
         <!-- Amazon Luna native app, PWA/WebAPK handlers, and browsers. -->
         <package android:name="com.amazon.spiderpork" />
         <!-- GeForce NOW and Google Play Store for Discover app icons and launching. -->

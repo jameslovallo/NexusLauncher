@@ -16,12 +16,23 @@ import com.example.data.model.GameType
 import java.io.File
 import java.io.FileOutputStream
 
-/** Stock Moonlight and its common forks. Their pinned shortcuts are game tiles. */
+/**
+ * Stock Moonlight and its common forks. Their pinned shortcuts are game tiles, and
+ * Discover lists installed forks in this order.
+ */
 val MOONLIGHT_PACKAGES = listOf(
-    "com.limelight",
-    "com.limelight.noir",
-    "com.limelight.unofficial",
+    "com.butterpollo.client", // Nightjar (formerly Butterpollo / Rubylight Android)
+    "com.butterpollo.client.root",
+    "com.butterpollo.client.debug",
+    "com.limelight", // Moonlight
+    "com.limelight.noir", // Artemis (formerly Moonlight Noir)
     "com.limelight.noirdebug",
+    "com.mohitarora.superartemis", // Super Artemis
+    "com.leonidas10009.artemis2026", // Artemis 2026
+    "com.leonidas10009.artemis2026.debug",
+    "com.limelight.handheld", // Artemis Handheld
+    "com.limelight.tcl", // Moonlight TCL
+    "com.limelight.unofficial",
     "com.limelight.root"
 )
 
