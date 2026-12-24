@@ -286,6 +286,21 @@ class InstalledAppsManager(private val context: Context) {
      */
     fun openExternally(url: String): Boolean {
         val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != null && scheme != "http" && scheme != "https") {
+            // Custom app links (for example rubylight://play?...) go straight to the
+            // installed app that registered the scheme. Do not add a category: an
+            // intent with no category matches both browsable and plain filters.
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return try {
+                context.startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
         for (targetPackage in listOf("com.nvidia.geforcenow", "com.android.chrome", null)) {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
@@ -721,6 +736,16 @@ private val WEATHER_PACKAGES = setOf(
 
 private val WEATHER_PACKAGE_HINTS = listOf("weather", "meteo", "forecast", "accuweather")
 private val WEATHER_LABEL_HINTS = listOf("weather", "meteo", "forecast", "accuweather")
+
+/**
+ * True when [value] starts with a URI scheme such as `https`, `intent` or `rubylight`.
+ * Accepts the RFC 3986 scheme characters and requires a letter first.
+ */
+internal fun hasUriScheme(value: String): Boolean {
+    val scheme = value.trim().substringBefore(':', missingDelimiterValue = "")
+    if (scheme.isEmpty() || !scheme.first().isLetter()) return false
+    return scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }
+}
 
 /** Moonlight launches pinned games through this activity. */
 private const val MOONLIGHT_TRAMPOLINE = "com.limelight.ShortcutTrampoline"
