@@ -73,8 +73,7 @@ class AddSystemShortcutViewTest {
     }
 
     @Test
-    fun `browse by app drills into app shortcuts and returns via All Apps`() {
-        var selectedAppPkg by mutableStateOf<String?>(null)
+    fun `accordion groups expand and collapse and shortcuts launch`() {
         var addedShortcut: SystemShortcutEntry? = null
         val catalog = testCatalog()
 
@@ -82,8 +81,6 @@ class AddSystemShortcutViewTest {
             MaterialTheme {
                 Box(modifier = Modifier.size(width = 400.dp, height = 700.dp)) {
                     AddSystemShortcutView(
-                        selectedAppPackage = selectedAppPkg,
-                        onSelectAppPackage = { selectedAppPkg = it },
                         onAddLauncherShortcut = { addedShortcut = it },
                         onCreateShortcutResult = { _, _, _ -> },
                         catalogLoader = { catalog },
@@ -98,31 +95,33 @@ class AddSystemShortcutViewTest {
         composeRule.onNodeWithTag("system_shortcut_apps_list").assertIsDisplayed()
         composeRule.onNodeWithTag("shortcut_app_com.android.chrome").assertIsDisplayed()
         composeRule.onNodeWithTag("shortcut_app_com.android.settings").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("shortcut_app_com.android.chrome").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("system_shortcut_all_apps_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("system_shortcut_app_items_list").assertIsDisplayed()
-        composeRule.onNodeWithText("New Incognito Tab").assertIsDisplayed()
+        // Groups start expanded, like the widget picker.
+        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.chrome:incognito")
+            .assertIsDisplayed()
         composeRule.onNodeWithText("New Tab").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("system_shortcut_all_apps_button").performClick()
+        // Collapse Chrome: its shortcuts hide, Settings stays open.
+        composeRule.onNodeWithTag("shortcut_app_header_com.android.chrome").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.chrome:incognito")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.settings:wifi")
+            .assertIsDisplayed()
 
-        composeRule.onNodeWithTag("system_shortcut_apps_list").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("shortcut_app_com.android.settings").performClick()
+        // Expand Chrome again and launch a shortcut.
+        composeRule.onNodeWithTag("shortcut_app_header_com.android.chrome").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.settings:wifi").performClick()
+        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.chrome:new_tab")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
 
         assertNotNull(addedShortcut)
-        assertEquals("Wi-Fi", addedShortcut?.title)
+        assertEquals("New Tab", addedShortcut?.title)
     }
 
     @Test
-    fun `search bar filters shortcuts across apps and allows selection`() {
+    fun `search filters accordion shortcuts across apps and allows selection`() {
         var addedShortcut: SystemShortcutEntry? = null
         val catalog = testCatalog()
 
@@ -130,8 +129,6 @@ class AddSystemShortcutViewTest {
             MaterialTheme {
                 Box(modifier = Modifier.size(width = 400.dp, height = 700.dp)) {
                     AddSystemShortcutView(
-                        selectedAppPackage = null,
-                        onSelectAppPackage = {},
                         onAddLauncherShortcut = { addedShortcut = it },
                         onCreateShortcutResult = { _, _, _ -> },
                         catalogLoader = { catalog },
@@ -145,14 +142,44 @@ class AddSystemShortcutViewTest {
         composeRule.onNodeWithTag("add_system_shortcut_search").performTextInput("Incognito")
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("system_shortcut_results_list").assertIsDisplayed()
-        composeRule.onNodeWithTag("system_shortcut_result_launcher:com.android.chrome:incognito")
+        composeRule.onNodeWithTag("system_shortcut_apps_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("shortcut_app_com.android.chrome").assertIsDisplayed()
+        composeRule.onNodeWithTag("shortcut_app_com.android.settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.settings:wifi")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("system_shortcut_item_launcher:com.android.chrome:incognito")
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
 
         assertNotNull(addedShortcut)
         assertEquals("New Incognito Tab", addedShortcut?.title)
+    }
+
+    @Test
+    fun `search matches app name and shows all its shortcuts`() {
+        val catalog = testCatalog()
+
+        composeRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.size(width = 400.dp, height = 700.dp)) {
+                    AddSystemShortcutView(
+                        onAddLauncherShortcut = {},
+                        onCreateShortcutResult = { _, _, _ -> },
+                        catalogLoader = { catalog },
+                        iconResolver = { _, _ -> null }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("add_system_shortcut_search").performTextInput("Settings")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shortcut_app_com.android.settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("shortcut_app_com.android.chrome").assertDoesNotExist()
+        composeRule.onNodeWithText("Wi-Fi").assertIsDisplayed()
     }
 
     @Test

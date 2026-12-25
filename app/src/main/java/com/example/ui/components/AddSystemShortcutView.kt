@@ -4,9 +4,9 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,24 +28,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -93,8 +90,6 @@ import com.example.ui.theme.NexusShape
 
 @Composable
 internal fun AddSystemShortcutView(
-    selectedAppPackage: String?,
-    onSelectAppPackage: (String?) -> Unit,
     onAddLauncherShortcut: (SystemShortcutEntry) -> Unit,
     onCreateShortcutResult: (providerEntry: SystemShortcutEntry, resultIntent: Intent, onInvalid: () -> Unit) -> Unit,
     onOpenHomeSettings: (() -> Unit)? = null,
@@ -116,9 +111,16 @@ internal fun AddSystemShortcutView(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingCreateEntry by remember { mutableStateOf<SystemShortcutEntry?>(null) }
+    var collapsedAppPackages by remember { mutableStateOf(setOf<String>()) }
 
-    val firstItemFocusRequester = remember { FocusRequester() }
-    val allAppsFocusRequester = remember { FocusRequester() }
+    val firstGroupFocusRequester = remember { FocusRequester() }
+
+    // A new search expands every matching group so results are visible at once.
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isNotBlank()) {
+            collapsedAppPackages = emptySet()
+        }
+    }
 
     val createShortcutLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -145,26 +147,18 @@ internal fun AddSystemShortcutView(
     }
 
     val isSearching = searchQuery.isNotBlank()
-    val selectedGroup = remember(catalog, selectedAppPackage) {
-        if (selectedAppPackage == null) {
-            null
-        } else {
-            catalog?.appGroups?.firstOrNull { it.packageName == selectedAppPackage }
+    val filteredGroups = remember(catalog, searchQuery) {
+        val current = catalog ?: return@remember emptyList<SystemShortcutAppGroup>()
+        if (searchQuery.isBlank()) return@remember current.appGroups
+        val matchingIds = SystemShortcutService.filterShortcuts(current, searchQuery)
+            .map { it.id }
+            .toSet()
+        current.appGroups.mapNotNull { group ->
+            val matchedShortcuts = group.shortcuts.filter { it.id in matchingIds }
+            if (matchedShortcuts.isEmpty()) null else group.copy(shortcuts = matchedShortcuts)
         }
     }
-    val searchResults = remember(catalog, searchQuery) {
-        val current = catalog ?: return@remember emptyList()
-        if (searchQuery.isBlank()) {
-            emptyList()
-        } else {
-            SystemShortcutService.filterShortcuts(current, searchQuery)
-        }
-    }
-
-    // System Back steps out of an app's shortcut list back to All Apps before leaving this view.
-    BackHandler(enabled = !isSearching && selectedGroup != null) {
-        onSelectAppPackage(null)
-    }
+    val matchingShortcutCount = filteredGroups.sumOf { it.shortcuts.size }
 
     val handleEntryClick: (SystemShortcutEntry) -> Unit = { entry ->
         errorMessage = null
@@ -192,19 +186,8 @@ internal fun AddSystemShortcutView(
 
     val moveFromSearchDown = {
         keyboardController?.hide()
-        val hasTarget = when {
-            isLoading -> false
-            isSearching -> searchResults.isNotEmpty()
-            selectedGroup != null -> true
-            else -> catalog?.appGroups?.isNotEmpty() == true
-        }
-        if (hasTarget) {
-            val target = if (!isSearching && selectedGroup != null) {
-                allAppsFocusRequester
-            } else {
-                firstItemFocusRequester
-            }
-            val moved = runCatching { target.requestFocus() }.isSuccess
+        if (!isLoading && filteredGroups.isNotEmpty()) {
+            val moved = runCatching { firstGroupFocusRequester.requestFocus() }.isSuccess
             if (!moved) focusManager.moveFocus(FocusDirection.Down)
         }
     }
@@ -230,11 +213,10 @@ internal fun AddSystemShortcutView(
             modifier = Modifier
                 .focusRequester(searchFocusRequester)
                 .focusProperties {
-                    down = when {
-                        !isLoading && !isSearching && selectedGroup != null -> allAppsFocusRequester
-                        !isLoading && ((isSearching && searchResults.isNotEmpty()) ||
-                            (!isSearching && catalog?.appGroups?.isNotEmpty() == true)) -> firstItemFocusRequester
-                        else -> FocusRequester.Default
+                    down = if (!isLoading && filteredGroups.isNotEmpty()) {
+                        firstGroupFocusRequester
+                    } else {
+                        FocusRequester.Default
                     }
                 }
                 .onPreviewKeyEvent { event ->
@@ -280,123 +262,6 @@ internal fun AddSystemShortcutView(
                 }
             }
 
-            isSearching -> {
-                if (searchResults.isEmpty()) {
-                    SystemShortcutEmptyState(
-                        title = "No shortcut matching \"$searchQuery\"",
-                        subtitle = "Try another app name or shortcut keyword."
-                    )
-                } else {
-                    Text(
-                        text = "${searchResults.size} matching ${if (searchResults.size == 1) "shortcut" else "shortcuts"}",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    LazyColumn(
-                        contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("system_shortcut_results_list")
-                    ) {
-                        itemsIndexed(searchResults, key = { _, it -> it.id }) { index, entry ->
-                            val subtitle = buildString {
-                                append(entry.appLabel)
-                                entry.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
-                                    append(" • ")
-                                    append(sub)
-                                }
-                            }
-                            SystemShortcutItemRow(
-                                entry = entry,
-                                subtitleText = subtitle,
-                                iconResolver = iconResolver,
-                                onClick = { handleEntryClick(entry) },
-                                modifier = Modifier
-                                    .then(if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
-                                    .testTag("system_shortcut_result_${entry.id}")
-                            )
-                        }
-                    }
-                }
-            }
-
-            selectedGroup != null -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val allAppsInteraction = remember { MutableInteractionSource() }
-                    OutlinedButton(
-                        onClick = { onSelectAppPackage(null) },
-                        interactionSource = allAppsInteraction,
-                        shape = NexusShape.control,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .focusRequester(allAppsFocusRequester)
-                            .tvFocusBorder(allAppsInteraction, shape = NexusShape.control)
-                            .testTag("system_shortcut_all_apps_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to apps",
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("All Apps", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    ShortcutThumbnail(
-                        imageUrl = selectedGroup.appIconUrl,
-                        sizeDp = 32,
-                        contentDescription = null
-                    )
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = selectedGroup.appLabel,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val count = selectedGroup.shortcuts.size
-                        Text(
-                            text = "$count ${if (count == 1) "shortcut" else "shortcuts"}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                LazyColumn(
-                    contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("system_shortcut_app_items_list")
-                ) {
-                    itemsIndexed(selectedGroup.shortcuts, key = { _, it -> it.id }) { index, entry ->
-                        SystemShortcutItemRow(
-                            entry = entry,
-                            subtitleText = entry.subtitle,
-                            iconResolver = iconResolver,
-                            onClick = { handleEntryClick(entry) },
-                            modifier = Modifier
-                                .then(if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
-                                .testTag("system_shortcut_item_${entry.id}")
-                        )
-                    }
-                }
-            }
-
             loadedCatalog == null || loadedCatalog.appGroups.isEmpty() -> {
                 SystemShortcutEmptyState(
                     title = "No system shortcuts found",
@@ -411,6 +276,13 @@ internal fun AddSystemShortcutView(
                         null
                     },
                     onAction = onOpenHomeSettings
+                )
+            }
+
+            filteredGroups.isEmpty() -> {
+                SystemShortcutEmptyState(
+                    title = "No shortcut matching \"$searchQuery\"",
+                    subtitle = "Try another app name or shortcut keyword."
                 )
             }
 
@@ -459,7 +331,12 @@ internal fun AddSystemShortcutView(
                 }
 
                 Text(
-                    text = "Browse by App (${loadedCatalog.appGroups.size})",
+                    text = if (isSearching) {
+                        "$matchingShortcutCount matching " +
+                            if (matchingShortcutCount == 1) "shortcut" else "shortcuts"
+                    } else {
+                        "Browse by App (${filteredGroups.size})"
+                    },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -470,18 +347,33 @@ internal fun AddSystemShortcutView(
 
                 LazyColumn(
                     contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("system_shortcut_apps_list")
                 ) {
-                    itemsIndexed(loadedCatalog.appGroups, key = { _, it -> it.packageName }) { index, group ->
-                        SystemShortcutAppRow(
+                    itemsIndexed(
+                        items = filteredGroups,
+                        key = { _, group -> group.packageName }
+                    ) { index, group ->
+                        val isExpanded = group.packageName !in collapsedAppPackages
+                        SystemShortcutAppAccordion(
                             group = group,
-                            onClick = { onSelectAppPackage(group.packageName) },
-                            modifier = Modifier
-                                .then(if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
-                                .testTag("shortcut_app_${group.packageName}")
+                            expanded = isExpanded,
+                            onToggleExpanded = {
+                                collapsedAppPackages = if (group.packageName in collapsedAppPackages) {
+                                    collapsedAppPackages - group.packageName
+                                } else {
+                                    collapsedAppPackages + group.packageName
+                                }
+                            },
+                            iconResolver = iconResolver,
+                            onEntryClick = handleEntryClick,
+                            headerModifier = if (index == 0) {
+                                Modifier.focusRequester(firstGroupFocusRequester)
+                            } else {
+                                Modifier
+                            }
                         )
                     }
                 }
@@ -491,71 +383,99 @@ internal fun AddSystemShortcutView(
 }
 
 @Composable
-private fun SystemShortcutAppRow(
+private fun SystemShortcutAppAccordion(
     group: SystemShortcutAppGroup,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    iconResolver: suspend (Context, SystemShortcutEntry) -> String?,
+    onEntryClick: (SystemShortcutEntry) -> Unit,
+    headerModifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    val headerInteraction = remember { MutableInteractionSource() }
     val count = group.shortcuts.size
 
     Card(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isFocused) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        ),
-        border = BorderStroke(
-            width = if (isFocused) 2.5.dp else 1.dp,
-            color = if (isFocused) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            }
-        ),
         shape = NexusShape.card,
-        modifier = modifier
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .testTag("shortcut_app_${group.packageName}")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ShortcutThumbnail(
-                imageUrl = group.appIconUrl,
-                sizeDp = 42,
-                contentDescription = null
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.appLabel,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = headerModifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = headerInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onToggleExpanded
+                    )
+                    .tvFocusBorder(headerInteraction, shape = NexusShape.card)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("shortcut_app_header_${group.packageName}"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShortcutThumbnail(
+                    imageUrl = group.appIconUrl,
+                    sizeDp = 44,
+                    contentDescription = null
                 )
-                Text(
-                    text = "$count ${if (count == 1) "shortcut" else "shortcuts"}",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.appLabel,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "$count ${if (count == 1) "shortcut" else "shortcuts"}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (expanded) {
+                                "Collapse ${group.appLabel} shortcuts"
+                            } else {
+                                "Expand ${group.appLabel} shortcuts"
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .testTag("shortcut_app_items_${group.packageName}"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    group.shortcuts.forEach { entry ->
+                        SystemShortcutItemRow(
+                            entry = entry,
+                            subtitleText = entry.subtitle,
+                            iconResolver = iconResolver,
+                            onClick = { onEntryClick(entry) },
+                            modifier = Modifier.testTag("system_shortcut_item_${entry.id}")
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -588,7 +508,7 @@ private fun SystemShortcutItemRow(
             containerColor = if (isFocused) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
+                MaterialTheme.colorScheme.surfaceContainer
             }
         ),
         border = BorderStroke(
@@ -599,7 +519,7 @@ private fun SystemShortcutItemRow(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             }
         ),
-        shape = NexusShape.card,
+        shape = NexusShape.control,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)

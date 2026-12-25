@@ -135,23 +135,11 @@ fun AddContentModal(
     onOpenWidgetPicker: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    var selectedShortcutAppPackage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(subView) {
-        if (subView != AddModalSubView.ADD_SYSTEM_SHORTCUT) {
-            selectedShortcutAppPackage = null
-        }
-    }
-
     val handleBack: () -> Unit = {
-        when {
-            subView == AddModalSubView.ADD_SYSTEM_SHORTCUT && selectedShortcutAppPackage != null -> {
-                selectedShortcutAppPackage = null
-            }
-            subView != AddModalSubView.OPTIONS -> {
-                onNavigateSubView(AddModalSubView.OPTIONS)
-            }
-            else -> onDismiss()
+        if (subView != AddModalSubView.OPTIONS) {
+            onNavigateSubView(AddModalSubView.OPTIONS)
+        } else {
+            onDismiss()
         }
     }
 
@@ -263,7 +251,6 @@ fun AddContentModal(
                                     onSelectMoonlight = onOpenMoonlight,
                                     onSelectWebUrl = { onNavigateSubView(AddModalSubView.ADD_WEB_URL) },
                                     onSelectSystemShortcut = {
-                                        selectedShortcutAppPackage = null
                                         onNavigateSubView(AddModalSubView.ADD_SYSTEM_SHORTCUT)
                                     },
                                     onSelectWidget = onOpenWidgetPicker,
@@ -294,8 +281,6 @@ fun AddContentModal(
                             }
                             AddModalSubView.ADD_SYSTEM_SHORTCUT -> {
                                 AddSystemShortcutView(
-                                    selectedAppPackage = selectedShortcutAppPackage,
-                                    onSelectAppPackage = { selectedShortcutAppPackage = it },
                                     onAddLauncherShortcut = onAddSystemLauncherShortcut,
                                     onCreateShortcutResult = onCreateSystemShortcutResult,
                                     onOpenHomeSettings = onOpenHomeSettings,
