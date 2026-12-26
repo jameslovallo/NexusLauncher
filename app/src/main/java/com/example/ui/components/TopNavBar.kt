@@ -452,7 +452,7 @@ private fun CapsuleTabButton(
                     strokeWidth = 2.dp,
                     modifier = Modifier
                         .size(18.dp)
-                        .semantics { contentDescription = "Syncing games" }
+                        .semantics { this.contentDescription = "Syncing games" }
                         .testTag("${testTag}_syncing_spinner")
                 )
             } else {
