@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.outlined.Theaters
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +89,7 @@ fun TopNavBar(
     pagerProgress: (() -> Float)? = null,
     alignEnd: Boolean = false,
     showTabs: Boolean = true,
+    gamesSyncing: Boolean = false,
     showDateWeather: Boolean = false,
     weatherEnabled: Boolean = false,
     weather: WeatherInfo? = null,
@@ -152,6 +155,7 @@ fun TopNavBar(
                         currentTab = currentTab,
                         pagerProgress = pagerProgress,
                         showFocusEffects = showFocusEffects,
+                        gamesSyncing = gamesSyncing,
                         onTabSelected = onTabSelected
                     )
                 }
@@ -175,6 +179,7 @@ fun TopNavBar(
                         currentTab = currentTab,
                         pagerProgress = pagerProgress,
                         showFocusEffects = showFocusEffects,
+                        gamesSyncing = gamesSyncing,
                         onTabSelected = onTabSelected
                     )
                 }
@@ -191,6 +196,7 @@ fun TopNavBar(
                     currentTab = currentTab,
                     pagerProgress = pagerProgress,
                     showFocusEffects = showFocusEffects,
+                    gamesSyncing = gamesSyncing,
                     onTabSelected = onTabSelected
                 )
             }
@@ -247,6 +253,7 @@ private fun ExpressiveCapsuleTabs(
     currentTab: MainLibraryTab,
     pagerProgress: (() -> Float)?,
     showFocusEffects: Boolean,
+    gamesSyncing: Boolean = false,
     onTabSelected: (MainLibraryTab) -> Unit
 ) {
     val isTelevision = isTelevisionMode()
@@ -371,6 +378,7 @@ private fun ExpressiveCapsuleTabs(
                 inactiveIcon = GamepadCircleOutlineIcon,
                 contentDescription = "Games",
                 isSelected = currentTab == MainLibraryTab.GAMES,
+                isSyncing = gamesSyncing,
                 showFocusEffects = showFocusEffects,
                 focusRingHeight = indicatorHeight,
                 onClick = { onTabSelected(MainLibraryTab.GAMES) },
@@ -389,6 +397,7 @@ private fun CapsuleTabButton(
     inactiveIcon: ImageVector,
     contentDescription: String,
     isSelected: Boolean,
+    isSyncing: Boolean = false,
     showFocusEffects: Boolean,
     focusRingHeight: Dp,
     onClick: () -> Unit,
@@ -437,18 +446,29 @@ private fun CapsuleTabButton(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = if (closeness >= 0.5f) activeIcon else inactiveIcon,
-                contentDescription = contentDescription,
-                tint = iconTint,
-                modifier = Modifier
-                    .size(21.dp)
-                    .graphicsLayer {
-                        val scale = 0.94f + 0.10f * closeness
-                        scaleX = scale
-                        scaleY = scale
-                    }
-            )
+            if (isSyncing) {
+                CircularProgressIndicator(
+                    color = iconTint,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .semantics { contentDescription = "Syncing games" }
+                        .testTag("${testTag}_syncing_spinner")
+                )
+            } else {
+                Icon(
+                    imageVector = if (closeness >= 0.5f) activeIcon else inactiveIcon,
+                    contentDescription = contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier
+                        .size(21.dp)
+                        .graphicsLayer {
+                            val scale = 0.94f + 0.10f * closeness
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                )
+            }
         }
     }
 }

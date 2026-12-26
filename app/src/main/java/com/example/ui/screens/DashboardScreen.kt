@@ -80,8 +80,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -897,6 +895,7 @@ fun DashboardScreen(
                         pagerProgress = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                         alignEnd = isCompactLandscape,
                         showTabs = !gamesOnly,
+                        gamesSyncing = gamesRefreshing,
                         // On compact landscape the favorites clock/date block is hidden, so the
                         // date and conditions live in the bar itself. They stay there for all
                         // tabs so switching tabs never makes them pop in or out.
@@ -1086,7 +1085,6 @@ fun DashboardScreen(
                                 // Games View: Steam poster aspect ratio (2:3) with pull-to-refresh.
                                 // Confine left/previous navigation so D-pad Left cannot jump to Apps,
                                 // while allowing Up from row 0 to reach the top navigation bar.
-                                val pullToRefreshState = rememberPullToRefreshState()
                                 BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1125,18 +1123,9 @@ fun DashboardScreen(
                                     PullToRefreshBox(
                                         isRefreshing = gamesRefreshing,
                                         onRefresh = { viewModel.refreshGamesLibrary() },
-                                        state = pullToRefreshState,
-                                        indicator = {
-                                            PullToRefreshDefaults.Indicator(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopCenter)
-                                                    .testTag("games_pull_to_refresh_indicator"),
-                                                isRefreshing = gamesRefreshing,
-                                                state = pullToRefreshState,
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        },
+                                        // Syncing shows its progress in the capsule's Games tab,
+                                        // so the pull-to-refresh indicator stays hidden.
+                                        indicator = {},
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .testTag("games_pull_to_refresh")
