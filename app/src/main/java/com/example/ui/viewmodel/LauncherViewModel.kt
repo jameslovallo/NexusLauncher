@@ -574,6 +574,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             repository.recordPlay(item.id)
         }
 
+        closeOpenMenusAndFolders()
+        // Opening an app returns to the apps screen. Opening a game stays on the games grid.
+        if (item.isGame) {
+            if (_currentTab.value != MainLibraryTab.GAMES) setTab(MainLibraryTab.GAMES)
+        } else {
+            setTab(MainLibraryTab.APPS)
+        }
+
         when (item.type) {
             GameType.INSTALLED_APP -> {
                 item.packageName?.let { pkg ->
@@ -765,6 +773,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun closeContextMenu() {
         _contextMenuItem.value = null
+    }
+
+    /** Closes every open folder sheet, context menu and modal. */
+    fun closeOpenMenusAndFolders() {
+        closeContextMenu()
+        closeFavoriteActions()
+        closeFavoritesEditor()
+        closeFolder()
+        closeFolderPicker()
+        closeManageFolderApps()
+        if (_editingItem.value != null) closeEditCustomizer()
+        if (_showAddModal.value) closeAddModal()
+        closeSettingsModal()
+        closeWidgetPicker()
+        dismissWeatherAppChooser()
     }
 
     fun moveItemToApps(item: GameItem) {
