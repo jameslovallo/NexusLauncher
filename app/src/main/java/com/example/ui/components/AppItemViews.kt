@@ -498,8 +498,8 @@ fun AppIcon(app: GameItem, size: Dp, showNotificationBadge: Boolean = true) {
         iconContent()
         if (badgeCount > 0) {
             Badge(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .testTag("app_badge_${app.id}")
