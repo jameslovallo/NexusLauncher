@@ -86,6 +86,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -313,7 +314,7 @@ fun FavoritesHome(
                     dateRowModifier = emptyDateMod
                 )
 
-                Spacer(modifier = Modifier.height(if (isTvLayout) 18.dp else 28.dp))
+                Spacer(modifier = Modifier.height(if (isTvLayout) 12.dp else 18.dp))
             }
 
             if (favorites.isEmpty()) {
@@ -972,6 +973,7 @@ fun FavoriteActionsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isFolder = item.type == GameType.FOLDER
+    val rowStartPadding = contextMenuItemStartPadding(item.isGame)
     val firstActionFocusRequester = remember { FocusRequester() }
 
     ModalBottomSheet(
@@ -1012,6 +1014,7 @@ fun FavoriteActionsSheet(
                     title = "Manage folder apps",
                     onClick = onManageFolderApps,
                     testTag = "favorite_action_manage_folder",
+                    startPadding = rowStartPadding,
                     modifier = Modifier.focusRequester(firstActionFocusRequester)
                 )
             } else {
@@ -1020,6 +1023,7 @@ fun FavoriteActionsSheet(
                     title = "Move to folder",
                     onClick = onMoveToFolder,
                     testTag = "favorite_action_move_to_folder",
+                    startPadding = rowStartPadding,
                     modifier = Modifier.focusRequester(firstActionFocusRequester)
                 )
             }
@@ -1028,7 +1032,8 @@ fun FavoriteActionsSheet(
                 icon = Icons.Default.Edit,
                 title = "Edit favorites",
                 onClick = onEditFavorites,
-                testTag = "favorite_action_edit"
+                testTag = "favorite_action_edit",
+                startPadding = rowStartPadding
             )
 
             if (canResetNameAndIcon) {
@@ -1036,7 +1041,8 @@ fun FavoriteActionsSheet(
                     icon = Icons.Default.RestartAlt,
                     title = "Reset name and icon",
                     onClick = onResetNameAndIcon,
-                    testTag = "favorite_action_reset_name_icon"
+                    testTag = "favorite_action_reset_name_icon",
+                    startPadding = rowStartPadding
                 )
             }
 
@@ -1045,7 +1051,8 @@ fun FavoriteActionsSheet(
                 title = "Remove from favorites",
                 onClick = onRemoveFavorite,
                 isDestructive = true,
-                testTag = "favorite_action_remove"
+                testTag = "favorite_action_remove",
+                startPadding = rowStartPadding
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -1307,7 +1314,8 @@ private fun FavoriteActionRow(
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
-    isDestructive: Boolean = false
+    isDestructive: Boolean = false,
+    startPadding: Dp = contextMenuItemStartPadding(isGame = false)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -1326,13 +1334,14 @@ private fun FavoriteActionRow(
                 }
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(start = startPadding, top = 12.dp, end = 12.dp, bottom = 12.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(40.dp)
+                .testTag("${testTag}_icon")
                 .clip(NexusShape.control)
                 .background(
                     if (isDestructive) MaterialTheme.colorScheme.errorContainer

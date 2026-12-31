@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -74,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -82,6 +82,19 @@ import com.example.data.model.GameItem
 import com.example.data.model.GameType
 import com.example.data.repository.GameRepository
 import com.example.ui.theme.NexusShape
+
+// Header icon widths and the row padding that centers each 40dp action icon under them.
+private val ContextMenuHeaderIconSize = 54.dp
+private val ContextMenuGameHeaderHeight = 72.dp
+private val ContextMenuHeaderPosterWidth = 48.dp
+private val ContextMenuItemIconSize = 40.dp
+private val ContextMenuItemEndPadding = 12.dp
+
+/** Start padding that centers a row's 40dp icon under the 54dp app icon or 48dp game poster. */
+internal fun contextMenuItemStartPadding(isGame: Boolean): Dp {
+    val headerWidth = if (isGame) ContextMenuHeaderPosterWidth else ContextMenuHeaderIconSize
+    return (headerWidth - ContextMenuItemIconSize) / 2
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +120,7 @@ fun ItemContextMenuSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTv = isTelevisionMode()
     val isFolder = item.type == GameType.FOLDER
+    val rowStartPadding = contextMenuItemStartPadding(item.isGame)
     val firstActionFocusRequester = remember { FocusRequester() }
 
     ModalBottomSheet(
@@ -148,6 +162,7 @@ fun ItemContextMenuSheet(
                     title = "Manage folder apps",
                     onClick = onManageFolderApps,
                     testTag = "context_menu_manage_folder",
+                    startPadding = rowStartPadding,
                     modifier = Modifier.focusRequester(firstActionFocusRequester)
                 )
             } else if (item.isGame) {
@@ -156,6 +171,7 @@ fun ItemContextMenuSheet(
                     title = "Move to Apps",
                     onClick = onMove,
                     testTag = "context_menu_move_to_apps",
+                    startPadding = rowStartPadding,
                     modifier = Modifier.focusRequester(firstActionFocusRequester)
                 )
             } else {
@@ -164,20 +180,23 @@ fun ItemContextMenuSheet(
                     title = "Move to Games",
                     onClick = onMove,
                     testTag = "context_menu_move_to_games",
+                    startPadding = rowStartPadding,
                     modifier = Modifier.focusRequester(firstActionFocusRequester)
                 )
                 ContextMenuItemRow(
                     icon = Icons.Default.CreateNewFolder,
                     title = if (item.folderId != null) "Move to another folder" else "Move to folder",
                     onClick = onMoveToFolder,
-                    testTag = "context_menu_move_to_folder"
+                    testTag = "context_menu_move_to_folder",
+                    startPadding = rowStartPadding
                 )
                 if (item.folderId != null) {
                     ContextMenuItemRow(
                         icon = Icons.Default.DriveFileMove,
                         title = "Remove from folder",
                         onClick = onRemoveFromFolder,
-                        testTag = "context_menu_remove_from_folder"
+                        testTag = "context_menu_remove_from_folder",
+                        startPadding = rowStartPadding
                     )
                 }
             }
@@ -193,7 +212,8 @@ fun ItemContextMenuSheet(
                         null
                     },
                     onClick = onToggleFavorite,
-                    testTag = "context_menu_favorite"
+                    testTag = "context_menu_favorite",
+                    startPadding = rowStartPadding
                 )
             }
 
@@ -204,7 +224,8 @@ fun ItemContextMenuSheet(
                     icon = Icons.Default.History,
                     title = "Remove from recents",
                     onClick = onRemoveFromRecents,
-                    testTag = "context_menu_remove_recent"
+                    testTag = "context_menu_remove_recent",
+                    startPadding = rowStartPadding
                 )
             }
 
@@ -214,7 +235,8 @@ fun ItemContextMenuSheet(
                     icon = Icons.Default.RestartAlt,
                     title = "Reset name and icon",
                     onClick = onResetNameAndIcon,
-                    testTag = "context_menu_reset_name_icon"
+                    testTag = "context_menu_reset_name_icon",
+                    startPadding = rowStartPadding
                 )
             }
 
@@ -223,7 +245,8 @@ fun ItemContextMenuSheet(
                 icon = Icons.Default.VisibilityOff,
                 title = "Hide from library",
                 onClick = onHide,
-                testTag = "context_menu_hide"
+                testTag = "context_menu_hide",
+                startPadding = rowStartPadding
             )
 
             if (canDelete) {
@@ -243,7 +266,8 @@ fun ItemContextMenuSheet(
                     title = deleteLabel,
                     onClick = onDelete,
                     isDestructive = true,
-                    testTag = "context_menu_delete"
+                    testTag = "context_menu_delete",
+                    startPadding = rowStartPadding
                 )
             }
 
@@ -319,7 +343,7 @@ internal fun ContextMenuHeaderBar(
 
     // Game headers draw a 2:3 poster at the full header height (72dp tall, 48dp wide) and
     // line the text up with its bottom edge. App headers keep the 54dp icon row.
-    val headerHeight = if (item.isGame) 72.dp else 54.dp
+    val headerHeight = if (item.isGame) ContextMenuGameHeaderHeight else ContextMenuHeaderIconSize
     val headerShape = if (item.isGame) NexusShape.card else CircleShape
     val headerVerticalAlignment = if (item.isGame) Alignment.Bottom else Alignment.CenterVertically
 
@@ -361,7 +385,7 @@ internal fun ContextMenuHeaderBar(
                 val iconFocused by iconInteraction.collectIsFocusedAsState()
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(ContextMenuHeaderIconSize)
                         .clip(CircleShape)
                         .then(
                             if (iconFocused) {
@@ -378,7 +402,7 @@ internal fun ContextMenuHeaderBar(
                         .testTag("${headerTestTag}_icon"),
                     contentAlignment = Alignment.Center
                 ) {
-                    AppIcon(app = item, size = 54.dp)
+                    AppIcon(app = item, size = ContextMenuHeaderIconSize)
                 }
             } else {
                 val previewImage = item.posterUrl ?: item.heroBannerUrl ?: item.iconUrl
@@ -387,7 +411,7 @@ internal fun ContextMenuHeaderBar(
                 Box(
                     modifier = Modifier
                         .height(headerHeight)
-                        .aspectRatio(2f / 3f)
+                        .width(ContextMenuHeaderPosterWidth)
                         .clip(NexusShape.posterPreview)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .then(
@@ -510,7 +534,8 @@ private fun ContextMenuItemRow(
     testTag: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    isDestructive: Boolean = false
+    isDestructive: Boolean = false,
+    startPadding: Dp = contextMenuItemStartPadding(isGame = false)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -529,13 +554,14 @@ private fun ContextMenuItemRow(
                 }
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(start = startPadding, top = 12.dp, end = ContextMenuItemEndPadding, bottom = 12.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(ContextMenuItemIconSize)
+                .testTag("${testTag}_icon")
                 .clip(NexusShape.control)
                 .background(
                     if (isDestructive) MaterialTheme.colorScheme.errorContainer

@@ -16,6 +16,7 @@ import android.os.Process
 import android.provider.MediaStore
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import androidx.core.content.ContextCompat
 
 /** Sources that can supply the recently viewed cards on the TV tab. */
@@ -64,8 +65,59 @@ data class RecentMediaItem(
     val mimeType: String? = null
 )
 
-/** Minimal notification listener used only to let MediaSessionManager list other apps' sessions. */
-class RecentMediaNotificationListener : NotificationListenerService()
+/**
+ * Notification listener used for the TV tab's media sessions and for app icon badges.
+ * The system binds it only after the user grants notification access.
+ */
+class RecentMediaNotificationListener : NotificationListenerService() {
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        connected = this
+        refreshBadges()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        if (connected === this) connected = null
+        NotificationBadgeStore.clear()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        refreshBadges()
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        refreshBadges()
+    }
+
+    override fun onDestroy() {
+        if (connected === this) connected = null
+        NotificationBadgeStore.clear()
+        super.onDestroy()
+    }
+
+    internal fun refreshBadges() {
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        NotificationBadgeStore.update(active.toList(), packageName)
+    }
+
+    companion object {
+        @Volatile
+        private var connected: RecentMediaNotificationListener? = null
+
+        /** Re-reads active notifications when bound, or asks the system to bind the listener. */
+        fun requestBadgeRefresh(context: Context) {
+            connected?.refreshBadges()
+            if (connected == null) {
+                runCatching {
+                    NotificationListenerService.requestRebind(
+                        ComponentName(context, RecentMediaNotificationListener::class.java)
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * Reads recently viewed media from the enabled sources and launches the matching item.
@@ -82,9 +134,11 @@ class RecentMediaService(private val context: Context) {
     }
 
     fun openAccessSettings(source: RecentMediaSource) {
+        if (source == RecentMediaSource.NOW_PLAYING) {
+            openNotificationAccessSettings()
+            return
+        }
         val intent = when (source) {
-            RecentMediaSource.NOW_PLAYING ->
-                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             RecentMediaSource.RECENT_APPS ->
                 Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             RecentMediaSource.WATCH_NEXT,
@@ -92,9 +146,43 @@ class RecentMediaService(private val context: Context) {
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:${context.packageName}")
             )
+            RecentMediaSource.NOW_PLAYING -> return
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    /** Syncs the badge store with the listener, which needs notification access to read posts. */
+    fun refreshNotificationBadges() {
+        if (hasNotificationAccess(context)) {
+            RecentMediaNotificationListener.requestBadgeRefresh(context)
+        } else {
+            NotificationBadgeStore.clear()
+        }
+    }
+
+    /** Opens the system notification-access screen for this app. */
+    fun openNotificationAccessSettings() {
+        val component = ComponentName(context, RecentMediaNotificationListener::class.java)
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
+                putExtra(
+                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    component.flattenToString()
+                )
+            }
+        } else {
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isFailure) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
     }
 
     fun fetch(enabledSources: Set<RecentMediaSource>): List<RecentMediaItem> {

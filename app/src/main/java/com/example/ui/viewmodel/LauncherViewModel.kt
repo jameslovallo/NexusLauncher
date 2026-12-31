@@ -41,6 +41,7 @@ import com.example.data.service.LibrarySyncMode
 import com.example.data.service.LibrarySyncOutcome
 import com.example.data.service.LibrarySyncService
 import com.example.data.service.MOONLIGHT_PACKAGES
+import com.example.data.service.NotificationBadgeStore
 import com.example.data.service.PlacedWidget
 import com.example.data.service.RecentMediaItem
 import com.example.data.service.RecentMediaService
@@ -123,6 +124,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _recentMediaRefreshing = MutableStateFlow(false)
     val recentMediaRefreshing: StateFlow<Boolean> = _recentMediaRefreshing.asStateFlow()
     private var recentMediaJob: Job? = null
+
+    // Unread notification counts per package, shown as badges on app icons.
+    val notificationBadges: StateFlow<Map<String, Int>> = NotificationBadgeStore.badges
+    private val _notificationBadgesEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_NOTIFICATION_BADGES_ENABLED, true)
+    )
+    val notificationBadgesEnabled: StateFlow<Boolean> = _notificationBadgesEnabled.asStateFlow()
 
     // Search query for filtering within the active tab
     private val _searchQuery = MutableStateFlow("")
@@ -528,6 +536,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshRecentMedia() {
+        recentMediaService.refreshNotificationBadges()
         val sources = _recentMediaSources.value
         recentMediaJob?.cancel()
         recentMediaJob = viewModelScope.launch {
@@ -542,6 +551,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun openRecentMediaItem(item: RecentMediaItem) {
         recentMediaService.open(item)
+    }
+
+    fun setNotificationBadgesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFICATION_BADGES_ENABLED, enabled).apply()
+        _notificationBadgesEnabled.value = enabled
+    }
+
+    fun openNotificationAccessSettings() {
+        recentMediaService.openNotificationAccessSettings()
     }
 
     private fun loadRecentMediaSources(): Set<RecentMediaSource> {
@@ -2807,6 +2825,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_TV_WALLPAPER_URL = "tv_wallpaper_url"
         private const val KEY_APP_GRID_COLUMNS = "app_grid_columns"
         private const val KEY_RECENT_MEDIA_SOURCES = "recent_media_sources"
+        private const val KEY_NOTIFICATION_BADGES_ENABLED = "notification_badges_enabled"
         private const val KEY_CALENDAR_APP_PACKAGE = "calendar_app_package"
     }
 }

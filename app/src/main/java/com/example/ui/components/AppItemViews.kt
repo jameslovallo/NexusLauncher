@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +72,11 @@ val LocalThemedAppIcons = compositionLocalOf<Map<String, String>> { emptyMap() }
  * `folderId` -> ordered member apps for rendering geometric folder preview icons.
  */
 val LocalFolderPreviewItems = compositionLocalOf<Map<String, List<GameItem>>> { emptyMap() }
+
+/**
+ * `packageName` -> active notification count shown as a badge on app icons.
+ */
+val LocalNotificationBadges = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
 /**
  * A single left-aligned app row. Shared by the favorites home and the complete app
@@ -444,7 +450,7 @@ internal fun buildAppIconImageRequest(
     .build()
 
 @Composable
-fun AppIcon(app: GameItem, size: Dp) {
+fun AppIcon(app: GameItem, size: Dp, showNotificationBadge: Boolean = true) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val sizePx = remember(density, size) {
@@ -455,27 +461,58 @@ fun AppIcon(app: GameItem, size: Dp) {
     // Broken URLs (e.g. icons saved before icons were copied to local files) fall back to
     // the initial letter instead of leaving an empty slot.
     var imageFailed by remember(imageUrl) { mutableStateOf(false) }
-
-    if (!imageUrl.isNullOrBlank() && !imageFailed) {
-        val request = remember(context, imageUrl, sizePx) {
-            buildAppIconImageRequest(context, imageUrl, sizePx)
-        }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            onError = { imageFailed = true },
-            modifier = Modifier.size(size)
-        )
-    } else if (app.type == GameType.FOLDER) {
-        FolderPreviewIcon(folderId = app.id, size = size)
+    val badgeCount = if (showNotificationBadge && !app.isGame && app.type != GameType.FOLDER) {
+        app.packageName?.let { LocalNotificationBadges.current[it] } ?: 0
     } else {
-        Text(
-            text = app.title.trim().take(1).uppercase().ifEmpty { "?" },
-            fontSize = (size.value / 2.6f).sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        0
+    }
+
+    val iconContent: @Composable () -> Unit = {
+        if (!imageUrl.isNullOrBlank() && !imageFailed) {
+            val request = remember(context, imageUrl, sizePx) {
+                buildAppIconImageRequest(context, imageUrl, sizePx)
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onError = { imageFailed = true },
+                modifier = Modifier.size(size)
+            )
+        } else if (app.type == GameType.FOLDER) {
+            FolderPreviewIcon(folderId = app.id, size = size)
+        } else {
+            Text(
+                text = app.title.trim().take(1).uppercase().ifEmpty { "?" },
+                fontSize = (size.value / 2.6f).sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        iconContent()
+        if (badgeCount > 0) {
+            Badge(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .testTag("app_badge_${app.id}")
+            ) {
+                Text(
+                    text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                    fontSize = (size.value * 0.22f).coerceIn(8f, 11f).sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = (size.value * 0.24f).coerceIn(9f, 12f).sp,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -527,7 +564,7 @@ fun FolderPreviewIcon(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     topRow.forEach { child ->
-                        AppIcon(app = child, size = miniSize)
+                        AppIcon(app = child, size = miniSize, showNotificationBadge = false)
                     }
                 }
                 if (bottomRow.isNotEmpty()) {
@@ -536,7 +573,7 @@ fun FolderPreviewIcon(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         bottomRow.forEach { child ->
-                            AppIcon(app = child, size = miniSize)
+                            AppIcon(app = child, size = miniSize, showNotificationBadge = false)
                         }
                     }
                 }

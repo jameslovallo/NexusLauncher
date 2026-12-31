@@ -161,6 +161,7 @@ import com.example.ui.components.FolderPickerSheet
 import com.example.ui.components.IconCustomizerDialog
 import com.example.ui.components.ItemContextMenuSheet
 import com.example.ui.components.LocalFolderPreviewItems
+import com.example.ui.components.LocalNotificationBadges
 import com.example.ui.components.LocalThemedAppIcons
 import com.example.ui.components.SettingsModal
 import com.example.ui.components.SteamGamePosterCard
@@ -304,6 +305,11 @@ fun DashboardScreen(
     val favoritesLayout by viewModel.favoritesLayout.collectAsStateWithLifecycle()
     val steamGridDbIncludeNsfw by viewModel.steamGridDbIncludeNsfw.collectAsStateWithLifecycle()
     val themedAppIcons by viewModel.themedAppIcons.collectAsStateWithLifecycle()
+    val notificationBadges by viewModel.notificationBadges.collectAsStateWithLifecycle()
+    val notificationBadgesEnabled by viewModel.notificationBadgesEnabled.collectAsStateWithLifecycle()
+    val visibleNotificationBadges = remember(notificationBadges, notificationBadgesEnabled) {
+        if (notificationBadgesEnabled) notificationBadges else emptyMap()
+    }
 
     val controllerState by viewModel.controllerManager.controllerState.collectAsStateWithLifecycle()
 
@@ -809,7 +815,8 @@ fun DashboardScreen(
 
     CompositionLocalProvider(
         LocalThemedAppIcons provides themedAppIcons,
-        LocalFolderPreviewItems provides folderMembersMap
+        LocalFolderPreviewItems provides folderMembersMap,
+        LocalNotificationBadges provides visibleNotificationBadges
     ) {
         BoxWithConstraints(
             modifier = modifier.fillMaxSize()
@@ -2003,6 +2010,7 @@ private fun DashboardSettingsOverlay(
     val pendingDriveDeviceSession by viewModel.pendingDriveDeviceSession.collectAsStateWithLifecycle()
 
     val recentMediaSources by viewModel.recentMediaSources.collectAsStateWithLifecycle()
+    val notificationBadgesEnabled by viewModel.notificationBadgesEnabled.collectAsStateWithLifecycle()
 
     SettingsModal(
         favoritesLayout = favoritesLayout,
@@ -2077,7 +2085,10 @@ private fun DashboardSettingsOverlay(
         onToggleRecentMediaSource = { source, enabled ->
             viewModel.setRecentMediaSourceEnabled(source, enabled)
         },
-        onRefreshRecentMedia = { viewModel.refreshRecentMedia() }
+        onRefreshRecentMedia = { viewModel.refreshRecentMedia() },
+        notificationBadgesEnabled = notificationBadgesEnabled,
+        onNotificationBadgesEnabledChange = { viewModel.setNotificationBadgesEnabled(it) },
+        onOpenNotificationAccessSettings = { viewModel.openNotificationAccessSettings() }
     )
 }
 

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Palette
@@ -231,7 +232,10 @@ fun SettingsModal(
     onResetAllPosters: () -> Unit = {},
     recentMediaSources: Set<RecentMediaSource> = emptySet(),
     onToggleRecentMediaSource: (RecentMediaSource, Boolean) -> Unit = { _, _ -> },
-    onRefreshRecentMedia: () -> Unit = {}
+    onRefreshRecentMedia: () -> Unit = {},
+    notificationBadgesEnabled: Boolean = true,
+    onNotificationBadgesEnabledChange: (Boolean) -> Unit = {},
+    onOpenNotificationAccessSettings: () -> Unit = {}
 ) {
     var apiKeyInput by remember { mutableStateOf(steamGridDbApiKey ?: "") }
     var zipInput by remember(weatherZip) { mutableStateOf(weatherZip) }
@@ -992,6 +996,50 @@ fun SettingsModal(
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("weather_status")
                     )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SettingsSection(
+                title = "Notifications",
+                description = "Show unread notification badges on app icons.",
+                icon = Icons.Default.Notifications,
+                trailing = {
+                    Switch(
+                        checked = notificationBadgesEnabled,
+                        onCheckedChange = onNotificationBadgesEnabledChange,
+                        modifier = Modifier.testTag("notification_badges_switch")
+                    )
+                }
+            ) {
+                val hasNotificationAccess = remember(recentAccessNonce) {
+                    RecentMediaService.hasNotificationAccess(context)
+                }
+                if (hasNotificationAccess) {
+                    Text(
+                        text = "Notification access is enabled.",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("notification_access_status")
+                    )
+                } else {
+                    Text(
+                        text = "Allow notification access so Nexus can count unread notifications for each app.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenNotificationAccessSettings,
+                        shape = NexusShape.control,
+                        modifier = Modifier.fillMaxWidth().testTag("notification_access_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.Notifications, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Enable Notification Access")
+                    }
                 }
             }
 
