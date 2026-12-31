@@ -41,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -60,7 +59,6 @@ import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.activity.compose.BackHandler
@@ -75,25 +73,19 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -158,6 +150,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.example.ui.theme.NexusShape
+import com.example.ui.theme.NexusSize
+import com.example.ui.theme.NexusText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -447,39 +441,20 @@ fun SettingsModal(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val chooseInteraction = remember { MutableInteractionSource() }
-                        Button(
+                        NexusPrimaryButton(
+                            text = if (tvWallpaperUrl.isNullOrBlank()) "Choose Wallpaper" else "Change Wallpaper",
                             onClick = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
-                            interactionSource = chooseInteraction,
-                            shape = NexusShape.control,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .tvFocusBorder(chooseInteraction, shape = NexusShape.control)
-                                .testTag("tv_wallpaper_choose_button")
-                        ) {
-                            Icon(imageVector = Icons.Default.Image, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (tvWallpaperUrl.isNullOrBlank()) "Choose Wallpaper" else "Change Wallpaper",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            icon = Icons.Default.Image,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tv_wallpaper_choose_button"
+                        )
                         if (!tvWallpaperUrl.isNullOrBlank()) {
-                            val clearInteraction = remember { MutableInteractionSource() }
-                            OutlinedButton(
+                            NexusSecondaryButton(
+                                text = "Remove",
                                 onClick = onClearTvWallpaper,
-                                interactionSource = clearInteraction,
-                                shape = NexusShape.control,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .tvFocusBorder(clearInteraction, shape = NexusShape.control)
-                                    .testTag("tv_wallpaper_clear_button")
-                            ) {
-                                Icon(imageVector = Icons.Default.Delete, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Remove")
-                            }
+                                icon = Icons.Default.Delete,
+                                testTag = "tv_wallpaper_clear_button"
+                            )
                         }
                     }
                 }
@@ -493,70 +468,39 @@ fun SettingsModal(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
+                        NexusChoiceChip(
+                            label = "Auto",
                             selected = appGridColumns == 0,
                             onClick = { onSetAppGridColumns(0) },
-                            label = { Text("Auto") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("app_columns_auto_chip")
+                            testTag = "app_columns_auto_chip"
                         )
-
-                        val decreaseInteraction = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = {
-                                if (appGridColumns > 0) {
-                                    onSetAppGridColumns(appGridColumns - 1)
-                                }
-                            },
-                            enabled = appGridColumns > 0,
-                            interactionSource = decreaseInteraction,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .tvFocusBorder(decreaseInteraction, shape = CircleShape)
-                                .testTag("app_columns_decrease_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Remove,
-                                contentDescription = "Decrease columns"
-                            )
-                        }
-
-                        Text(
-                            text = if (appGridColumns == 0) {
+                        NexusStepper(
+                            valueText = if (appGridColumns == 0) {
                                 "Auto"
                             } else {
                                 "$appGridColumns column${if (appGridColumns == 1) "" else "s"}"
                             },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("app_columns_value_text")
-                        )
-
-                        val increaseInteraction = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = {
+                            onDecrease = {
+                                if (appGridColumns > 0) {
+                                    onSetAppGridColumns(appGridColumns - 1)
+                                }
+                            },
+                            onIncrease = {
                                 if (appGridColumns < LauncherViewModel.MAX_APP_GRID_COLUMNS) {
                                     onSetAppGridColumns(appGridColumns + 1)
                                 }
                             },
-                            enabled = appGridColumns < LauncherViewModel.MAX_APP_GRID_COLUMNS,
-                            interactionSource = increaseInteraction,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .tvFocusBorder(increaseInteraction, shape = CircleShape)
-                                .testTag("app_columns_increase_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Increase columns"
-                            )
-                        }
+                            canDecrease = appGridColumns > 0,
+                            canIncrease = appGridColumns < LauncherViewModel.MAX_APP_GRID_COLUMNS,
+                            valueTestTag = "app_columns_value_text",
+                            decreaseTestTag = "app_columns_decrease_button",
+                            increaseTestTag = "app_columns_increase_button",
+                            decreaseContentDescription = "Decrease columns",
+                            increaseContentDescription = "Increase columns",
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
@@ -577,7 +521,9 @@ fun SettingsModal(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = NexusSize.controlHeight)
                                     .clip(NexusShape.control)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .tvFocusBorder(sourceInteraction, shape = NexusShape.control)
                                     .clickable(
                                         interactionSource = sourceInteraction,
@@ -600,7 +546,7 @@ fun SettingsModal(
                                                 recentMediaService.openAccessSettings(source)
                                         }
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                                    .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
                                     .testTag("recent_source_${source.key}"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -758,7 +704,7 @@ fun SettingsModal(
                 title = "Calendar",
                 description = "Choose the app that opens when you tap the date."
             ) {
-                var calendarPickerVisible by remember { mutableStateOf(false) }
+                var calendarMenuExpanded by remember { mutableStateOf(false) }
                 val selectedCalendarApp = calendarApps.firstOrNull {
                     it.packageName == calendarAppPackage
                 }
@@ -766,40 +712,78 @@ fun SettingsModal(
                     calendarAppPackage.isNullOrBlank() -> "System default"
                     else -> "Selected app unavailable"
                 }
-                Box(
+                ExposedDropdownMenuBox(
+                    expanded = calendarMenuExpanded,
+                    onExpandedChange = { calendarMenuExpanded = !calendarMenuExpanded },
                     modifier = Modifier.fillMaxWidth().testTag("calendar_apps_list")
                 ) {
-                    OutlinedButton(
-                        onClick = { calendarPickerVisible = true },
-                        modifier = Modifier.fillMaxWidth().testTag("calendar_app_dropdown")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = calendarAppLabel,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    NexusTextField(
+                        value = calendarAppLabel,
+                        onValueChange = {},
+                        label = "Calendar app",
+                        readOnly = true,
+                        trailing = {
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Choose calendar app"
+                                contentDescription = "Choose calendar app",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        modifier = Modifier.menuAnchor(),
+                        testTag = "calendar_app_dropdown"
+                    )
+                    ExposedDropdownMenu(
+                        expanded = calendarMenuExpanded,
+                        onDismissRequest = { calendarMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("System default") },
+                            onClick = {
+                                onSelectCalendarApp(null)
+                                calendarMenuExpanded = false
+                            },
+                            trailingIcon = if (calendarAppPackage.isNullOrBlank()) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.testTag("calendar_app_default")
+                        )
+                        calendarApps.forEach { app ->
+                            val selected = app.packageName == calendarAppPackage
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = app.label,
+                                        fontWeight = if (selected) FontWeight.Bold
+                                        else FontWeight.Medium
+                                    )
+                                },
+                                onClick = {
+                                    onSelectCalendarApp(app.packageName)
+                                    calendarMenuExpanded = false
+                                },
+                                trailingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.testTag("calendar_app_${app.packageName}")
                             )
                         }
                     }
-                }
-                if (calendarPickerVisible) {
-                    CalendarAppPickerDialog(
-                        apps = calendarApps,
-                        selectedPackage = calendarAppPackage,
-                        onSelect = { packageName ->
-                            onSelectCalendarApp(packageName)
-                            calendarPickerVisible = false
-                        },
-                        onDismiss = { calendarPickerVisible = false }
-                    )
                 }
             }
 
@@ -816,76 +800,54 @@ fun SettingsModal(
                 }
             ) {
                 if (weatherEnabled) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = weatherMode == WeatherLocationMode.DEVICE_LOCATION,
-                            onClick = { onWeatherModeChange(WeatherLocationMode.DEVICE_LOCATION) },
-                            label = { Text("My location") },
-                            modifier = Modifier.testTag("weather_mode_location")
-                        )
-                        FilterChip(
-                            selected = weatherMode == WeatherLocationMode.ZIP_CODE,
-                            onClick = { onWeatherModeChange(WeatherLocationMode.ZIP_CODE) },
-                            label = { Text("ZIP code") },
-                            modifier = Modifier.testTag("weather_mode_zip")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Temperature unit",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TemperatureUnit.values().forEach { unit ->
-                            val isSelected = temperatureUnit == unit
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { onTemperatureUnitChange(unit) },
-                                label = { Text("${unit.label} (${unit.chipLabel})") },
-                                leadingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier.testTag("weather_unit_${unit.name.lowercase()}")
-                            )
+                    NexusSegmentedControl(
+                        options = WeatherLocationMode.entries.toList(),
+                        selected = weatherMode,
+                        onSelect = onWeatherModeChange,
+                        label = { mode ->
+                            when (mode) {
+                                WeatherLocationMode.DEVICE_LOCATION -> "My location"
+                                WeatherLocationMode.ZIP_CODE -> "ZIP code"
+                            }
+                        },
+                        testTagFor = { mode ->
+                            when (mode) {
+                                WeatherLocationMode.DEVICE_LOCATION -> "weather_mode_location"
+                                WeatherLocationMode.ZIP_CODE -> "weather_mode_zip"
+                            }
                         }
-                    }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    NexusSegmentedControl(
+                        options = TemperatureUnit.entries.toList(),
+                        selected = temperatureUnit,
+                        onSelect = onTemperatureUnitChange,
+                        label = { unit -> "${unit.label} (${unit.chipLabel})" },
+                        testTagFor = { unit -> "weather_unit_${unit.name.lowercase()}" }
+                    )
 
                     if (weatherMode == WeatherLocationMode.DEVICE_LOCATION && !locationGranted) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
+                        NexusSecondaryButton(
+                            text = "Allow Location Access",
                             onClick = {
                                 locationPermissionLauncher.launch(
                                     Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
                             },
-                            shape = NexusShape.control,
-                            modifier = Modifier.fillMaxWidth().testTag("weather_location_permission")
-                        ) {
-                            Icon(imageVector = Icons.Default.LocationOn, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Allow Location Access")
-                        }
+                            icon = Icons.Default.LocationOn,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "weather_location_permission"
+                        )
                     }
 
                     if (weatherMode == WeatherLocationMode.ZIP_CODE) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        NexusTextField(
                             value = zipInput,
                             onValueChange = { zipInput = it },
-                            label = { Text("ZIP or postal code") },
-                            singleLine = true,
+                            label = "ZIP or postal code",
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
                                 onDone = {
@@ -893,28 +855,19 @@ fun SettingsModal(
                                     keyboardController?.hide()
                                 }
                             ),
-                            modifier = Modifier.fillMaxWidth().testTag("weather_zip_input")
+                            testTag = "weather_zip_input"
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
+                        NexusSecondaryButton(
+                            text = "Update Weather",
                             onClick = { onWeatherZipChange(zipInput.trim()) },
-                            shape = NexusShape.control,
-                            modifier = Modifier.fillMaxWidth().testTag("weather_zip_save")
-                        ) {
-                            Icon(imageVector = Icons.Default.LocationOn, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Update Weather")
-                        }
+                            icon = Icons.Default.LocationOn,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "weather_zip_save"
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Weather app",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
                     if (weatherApps.isEmpty()) {
                         Text(
                             text = "No weather app found. Install one to open it from the favorites weather.",
@@ -932,20 +885,20 @@ fun SettingsModal(
                             onExpandedChange = { weatherMenuExpanded = !weatherMenuExpanded },
                             modifier = Modifier.fillMaxWidth().testTag("weather_apps_list")
                         ) {
-                            OutlinedTextField(
-                                value = selectedWeatherApp?.label ?: "Choose a weather app",
+                            NexusTextField(
+                                value = selectedWeatherApp?.label.orEmpty(),
                                 onValueChange = {},
+                                label = "Weather app",
                                 readOnly = true,
-                                singleLine = true,
-                                trailingIcon = {
-                                    ExposedDropdownMenuDefaults.TrailingIcon(
-                                        expanded = weatherMenuExpanded
+                                trailing = {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Choose weather app",
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor()
-                                    .testTag("weather_app_dropdown")
+                                modifier = Modifier.menuAnchor(),
+                                testTag = "weather_app_dropdown"
                             )
                             ExposedDropdownMenu(
                                 expanded = weatherMenuExpanded,
@@ -970,7 +923,7 @@ fun SettingsModal(
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
                                                     contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         },
@@ -1031,15 +984,13 @@ fun SettingsModal(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
+                    NexusSecondaryButton(
+                        text = "Enable Notification Access",
                         onClick = onOpenNotificationAccessSettings,
-                        shape = NexusShape.control,
-                        modifier = Modifier.fillMaxWidth().testTag("notification_access_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Notifications, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Enable Notification Access")
-                    }
+                        icon = Icons.Default.Notifications,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "notification_access_button"
+                    )
                 }
             }
 
@@ -1050,15 +1001,13 @@ fun SettingsModal(
                 description = "Set Nexus as your primary Android home launcher"
             ) {
                 if (!isDefault) {
-                    Button(
+                    NexusPrimaryButton(
+                        text = "Set as Default Launcher",
                         onClick = onSetDefaultLauncher,
-                        shape = NexusShape.control,
-                        modifier = Modifier.fillMaxWidth().testTag("set_home_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Home, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Set as Default Launcher", fontWeight = FontWeight.Bold)
-                    }
+                        icon = Icons.Default.Home,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "set_home_button"
+                    )
                 } else {
                     Text(
                         text = "Nexus is your default launcher.",
@@ -1086,18 +1035,17 @@ fun SettingsModal(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
+                NexusSecondaryButton(
+                    text = if (overrideEnabled) {
+                        "Manage Accessibility Override"
+                    } else {
+                        "Enable Accessibility Override"
+                    },
                     onClick = onOpenAccessibilitySettings,
-                    shape = NexusShape.control,
-                    modifier = Modifier.fillMaxWidth().testTag("accessibility_settings_button")
-                ) {
-                    Icon(imageVector = Icons.Default.Accessibility, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        if (overrideEnabled) "Manage Accessibility Override"
-                        else "Enable Accessibility Override"
-                    )
-                }
+                    icon = Icons.Default.Accessibility,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "accessibility_settings_button"
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1195,94 +1143,47 @@ fun SettingsModal(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     if (effectiveSyncMode == LibrarySyncMode.GOOGLE_DRIVE && librarySyncNeedsReauth) {
-                        val reconnectInteraction = remember { MutableInteractionSource() }
-                        OutlinedButton(
+                        NexusSecondaryButton(
+                            text = "Reconnect Google Drive",
                             onClick = onConnectGoogleDrive,
                             enabled = !librarySyncBusy,
-                            interactionSource = reconnectInteraction,
-                            shape = NexusShape.control,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .tvFocusBorder(reconnectInteraction, shape = NexusShape.control)
-                                .testTag("library_sync_reconnect_button")
-                        ) {
-                            Text("Reconnect Google Drive", fontWeight = FontWeight.SemiBold)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "library_sync_reconnect_button"
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
-                    val disconnectInteraction = remember { MutableInteractionSource() }
-                    OutlinedButton(
+                    NexusSecondaryButton(
+                        text = "Disconnect",
                         onClick = onDisconnectLibrarySync,
                         enabled = !librarySyncBusy,
-                        interactionSource = disconnectInteraction,
-                        shape = NexusShape.control,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .tvFocusBorder(disconnectInteraction, shape = NexusShape.control)
-                            .testTag("library_sync_disconnect_button")
-                    ) {
-                        Text("Disconnect", fontWeight = FontWeight.SemiBold)
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "library_sync_disconnect_button"
+                    )
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val driveInteraction = remember { MutableInteractionSource() }
-                        val folderInteraction = remember { MutableInteractionSource() }
-                        OutlinedButton(
+                        NexusSecondaryButton(
+                            text = "Google Drive",
                             onClick = onConnectGoogleDrive,
+                            iconPainter = painterResource(id = R.drawable.ic_google_drive),
                             enabled = !librarySyncBusy,
-                            interactionSource = driveInteraction,
-                            shape = NexusShape.control,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .tvFocusBorder(driveInteraction, shape = NexusShape.control)
-                                .testTag("library_sync_google_drive_button")
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_google_drive),
-                                contentDescription = null,
-                                tint = Color.Unspecified,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Google Drive",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        OutlinedButton(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                            testTag = "library_sync_google_drive_button"
+                        )
+                        NexusSecondaryButton(
+                            text = "Local Folder",
                             onClick = { syncFolderLauncher.launch(null) },
+                            icon = Icons.Default.Folder,
                             enabled = !librarySyncBusy,
-                            interactionSource = folderInteraction,
-                            shape = NexusShape.control,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .tvFocusBorder(folderInteraction, shape = NexusShape.control)
-                                .testTag("library_sync_pick_folder_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Local Folder",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                            testTag = "library_sync_pick_folder_button"
+                        )
                     }
                     if (!librarySyncStatus.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1303,17 +1204,15 @@ fun SettingsModal(
             Spacer(modifier = Modifier.height(12.dp))
 
             SettingsSection(title = "SteamGridDB API Key") {
-                OutlinedTextField(
+                NexusTextField(
                     value = apiKeyInput,
                     onValueChange = { value ->
                         apiKeyInput = value
                         onSaveApiKey(value.trim())
                     },
-                    label = { Text("API Key") },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Default.Key, contentDescription = null)
-                    },
-                    trailingIcon = if (apiKeyInput.isNotEmpty()) {
+                    label = "API Key",
+                    leadingIcon = Icons.Default.Key,
+                    trailing = if (apiKeyInput.isNotEmpty()) {
                         {
                             IconButton(
                                 onClick = {
@@ -1324,62 +1223,35 @@ fun SettingsModal(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear API Key"
+                                    contentDescription = "Clear API Key",
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     } else {
                         null
                     },
-                    singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() }),
-                    modifier = Modifier.fillMaxWidth().testTag("steamgriddb_key_input")
+                    testTag = "steamgriddb_key_input"
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Show NSFW posters in search",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = steamGridDbIncludeNsfw,
-                        onCheckedChange = onSteamGridDbIncludeNsfwChange,
-                        modifier = Modifier.testTag("steamgriddb_nsfw_toggle")
-                    )
-                }
+                NexusSwitchRow(
+                    title = "Show NSFW posters in search",
+                    checked = steamGridDbIncludeNsfw,
+                    onCheckedChange = onSteamGridDbIncludeNsfwChange,
+                    testTag = "steamgriddb_nsfw_toggle"
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                val resetPostersInteraction = remember { MutableInteractionSource() }
-                OutlinedButton(
+                NexusSecondaryButton(
+                    text = "Reset all posters to defaults",
                     onClick = onResetAllPosters,
-                    interactionSource = resetPostersInteraction,
-                    shape = NexusShape.control,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .tvFocusBorder(resetPostersInteraction, shape = NexusShape.control)
-                        .testTag("reset_all_posters_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Reset all posters to defaults",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    icon = Icons.Default.Refresh,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "reset_all_posters_button"
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1594,20 +1466,14 @@ private fun DeviceAuthInstructionsColumn(
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        val cancelInteraction = remember { MutableInteractionSource() }
-        OutlinedButton(
+        NexusSecondaryButton(
+            text = "Cancel",
             onClick = onCancel,
-            interactionSource = cancelInteraction,
-            shape = NexusShape.control,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .focusRequester(cancelFocusRequester)
-                .tvFocusBorder(cancelInteraction, shape = NexusShape.control)
-                .testTag("drive_device_auth_cancel")
-        ) {
-            Text("Cancel", fontWeight = FontWeight.SemiBold)
-        }
+                .focusRequester(cancelFocusRequester),
+            testTag = "drive_device_auth_cancel"
+        )
     }
 }
 
@@ -1764,7 +1630,7 @@ private fun IconPackRow(
 
         Text(
             text = label,
-            fontSize = 14.sp,
+            fontSize = NexusText.body,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurface,
@@ -1807,7 +1673,7 @@ private fun HiddenItemRow(
                 }
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
-            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
             .testTag("hidden_item_${item.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1855,12 +1721,12 @@ private fun HiddenItemRow(
             modifier = Modifier.weight(1f)
         )
 
-        TextButton(
+        NexusSecondaryButton(
+            text = "Restore",
             onClick = onRestore,
-            modifier = Modifier.testTag("restore_hidden_${item.id}")
-        ) {
-            Text("Restore", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            testTag = "restore_hidden_${item.id}"
+        )
     }
 }
 
@@ -1888,8 +1754,9 @@ private fun ThemeStyleCard(
         ),
         shape = NexusShape.control,
         modifier = modifier
+            .heightIn(min = NexusSize.controlHeight)
             .border(
-                width = if (isFocused || isSelected) 2.5.dp else 0.dp,
+                width = if (isFocused || isSelected) 2.dp else 0.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary
                 else androidx.compose.ui.graphics.Color.Transparent,
                 shape = NexusShape.control
@@ -1899,7 +1766,7 @@ private fun ThemeStyleCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -1912,7 +1779,7 @@ private fun ThemeStyleCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = style.label,
-                    fontSize = 13.sp,
+                    fontSize = NexusText.body,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurface
@@ -1923,7 +1790,7 @@ private fun ThemeStyleCard(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -1959,7 +1826,7 @@ private fun FavoritesLayoutCard(
         shape = NexusShape.control,
         modifier = modifier
             .border(
-                width = if (isFocused || isSelected) 2.5.dp else 0.dp,
+                width = if (isFocused || isSelected) 2.dp else 0.dp,
                 color = if (isFocused || isSelected) MaterialTheme.colorScheme.primary
                 else androidx.compose.ui.graphics.Color.Transparent,
                 shape = NexusShape.control
@@ -1969,7 +1836,7 @@ private fun FavoritesLayoutCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 14.dp, horizontal = 12.dp),
+                .padding(vertical = 12.dp, horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -1982,7 +1849,7 @@ private fun FavoritesLayoutCard(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = layout.label,
-                fontSize = 14.sp,
+                fontSize = NexusText.body,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                 color = contentColor
             )

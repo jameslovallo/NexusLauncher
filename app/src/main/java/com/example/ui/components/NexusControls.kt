@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -485,6 +487,62 @@ fun NexusOptionCard(
     }
 }
 
+/**
+ * Consistent settings text field: same shape, border colours and text style as the search
+ * field, with an optional label, leading icon and trailing slot.
+ */
+@Composable
+fun NexusTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    leadingIcon: ImageVector? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    readOnly: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    testTag: String? = null
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = if (label != null) {
+            { Text(text = label, fontSize = NexusText.caption) }
+        } else {
+            null
+        },
+        leadingIcon = if (leadingIcon != null) {
+            {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            null
+        },
+        trailingIcon = trailing,
+        readOnly = readOnly,
+        singleLine = true,
+        shape = NexusShape.control,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = NexusText.rowTitle),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    )
+}
+
 /** Consistent search field: same shape, border colours and clear affordance on every screen. */
 @Composable
 fun NexusSearchField(
@@ -574,13 +632,16 @@ fun NexusPrimaryButton(
     enabled: Boolean = true,
     testTag: String? = null
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interaction,
         shape = NexusShape.control,
         contentPadding = PaddingValues(horizontal = NexusSpacing.screen, vertical = NexusSpacing.sm),
         modifier = modifier
             .heightIn(min = NexusSize.controlHeight)
+            .tvFocusBorder(interaction, shape = NexusShape.control)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         if (icon != null) {
@@ -598,8 +659,14 @@ fun NexusSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    iconPainter: Painter? = null,
     enabled: Boolean = true,
-    testTag: String? = null
+    testTag: String? = null,
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = NexusSpacing.screen,
+        vertical = NexusSpacing.sm
+    ),
+    maxLines: Int = Int.MAX_VALUE
 ) {
     val interaction = remember { MutableInteractionSource() }
     OutlinedButton(
@@ -608,7 +675,7 @@ fun NexusSecondaryButton(
         interactionSource = interaction,
         shape = NexusShape.control,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        contentPadding = PaddingValues(horizontal = NexusSpacing.screen, vertical = NexusSpacing.sm),
+        contentPadding = contentPadding,
         modifier = modifier
             .heightIn(min = NexusSize.controlHeight)
             .tvFocusBorder(interaction, shape = NexusShape.control)
@@ -617,8 +684,21 @@ fun NexusSecondaryButton(
         if (icon != null) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(NexusSpacing.sm))
+        } else if (iconPainter != null) {
+            Image(
+                painter = iconPainter,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(NexusSpacing.sm))
         }
-        Text(text = text, fontSize = NexusText.body, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = text,
+            fontSize = NexusText.body,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
